@@ -137,6 +137,20 @@ class DriverChecks(unittest.TestCase):
             c.execute('INSERT INTO roads VALUES(?,?,?,?,?)', ('another','Test Road','A to B','unverified',None))
         self.assertTrue(all(r['model_state'] == 'ambiguous_identity' for r in self.driver.listing()['items']))
 
+    def test_preferred_extent_only_applies_to_the_reviewed_pair(self):
+        self.driver.segment_preferences = {'model_test': {'preferred': RID, 'alternate': 'short'}}
+        with self.driver.connect(True) as conn:
+            conn.execute("INSERT INTO roads VALUES ('short','Test Road','A to B','unverified',NULL)")
+        items = self.driver.listing()['items']
+        self.assertEqual([(item['id'], item['model_state']) for item in items], [(RID, 'ready')])
+        self.assertEqual(self.driver.model(self.driver.road_by_id['short'])[1], 'ambiguous_identity')
+        self.assertEqual(self.driver.boot()['road_count'], 1)
+        with self.driver.connect(True) as conn:
+            conn.execute("INSERT INTO roads VALUES ('new','Test Road','A to B','unverified',NULL)")
+        items = self.driver.listing()['items']
+        self.assertEqual(len(items), 3)
+        self.assertTrue(all(item['model_state']=='ambiguous_identity' for item in items))
+
     def test_replay_never_overwrites_live(self):
         self.driver.publish(RID, self.prediction(), 'live')
         self.driver.publish(RID, self.prediction(AT-timedelta(minutes=5)), 'replay')
@@ -234,12 +248,15 @@ class DriverChecks(unittest.TestCase):
             self.assertTrue(all(datetime.fromisoformat(r['queried_at']) <= at for r in rows))
             return self.prediction(at), None
         self.driver.compute = predict
-        now = datetime.now(UTC) - timedelta(seconds=1)
-        with self.driver.connect(True) as c:
-            c.execute('INSERT INTO observations VALUES(?,?,?,?,?,?)',(RID,iso(now),42,'present',30,0))
         old = self.driver.detail(RID,'auto')
         self.assertEqual((old['mode'],old['observed_at'],old['speed']),('replay',iso(AT),30))
         self.assertEqual(len(old['forecast']),6)
+        now = datetime.now(UTC) - timedelta(seconds=1)
+        with self.driver.connect(True) as c:
+            c.execute('INSERT INTO observations VALUES(?,?,?,?,?,?)',(RID,iso(now),42,'present',30,0))
+        first = self.driver.detail(RID,'auto')
+        self.assertEqual((first['mode'],first['observed_at'],first['speed']),('live',iso(now),42))
+        self.assertEqual(first['forecast'],[])
         with self.driver.connect(True) as c:
             for i in range(1,6):
                 c.execute('INSERT INTO observations VALUES(?,?,?,?,?,?)',
@@ -250,7 +267,7 @@ class DriverChecks(unittest.TestCase):
             for table in ('latest_forecasts','driver_replay_forecasts'):
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0],0)
 
-    def test_auto_archive_only_exact_identity(self):
+    def test_auto_only_uses_sqlite(self):
         with self.driver.connect(True) as c:
             c.execute('DELETE FROM observations')
         directory = self.root/'traffic_training_data'
@@ -262,8 +279,8 @@ class DriverChecks(unittest.TestCase):
         archive.write_text(chr(10).join(rows), encoding='utf8')
         self.driver.compute = lambda road,at,rows: (self.prediction(at),None)
         result = self.driver.detail(RID,'auto')
-        self.assertEqual((result['observation_source'],result['speed']),('archive',29))
-        self.assertEqual(len(result['forecast']),6)
+        self.assertIsNone(result['speed'])
+        self.assertEqual(result['forecast'],[])
         self.assertEqual(self.driver.detail(RID,'live')['forecast'],[])
 
     def test_auto_window_never_bridges_three_missing_slots(self):

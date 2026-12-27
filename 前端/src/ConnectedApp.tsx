@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, RefreshCw, Route, Search, ShieldCheck, X } from 'lucide-react';
+import { Activity, ChevronDown, RefreshCw, Route, Search, ShieldCheck, X } from 'lucide-react';
+import RoadList from './RoadList';
 import ConnectedMap from './ConnectedMap';
 import ConnectedPlot from './ConnectedPlot';
-import { request, chatRequest, RequestError, displayTime, LABELS, QUALITY, STEPS } from './connected';
+import { request, chatRequest, RequestError, displayTime, LABELS, STEPS } from './connected';
 import type { Bootstrap, Detail, RoadEntry, Step, ChatReply } from './connected';
 import './connected.css';
 
-const hiddenSampleWarnings = new Set([
-  '完整训练样本少于32，模型仅供试验',
-  '独立测试样本少于32，效果评估有限',
-]);
+const modelTrainingWarning = /样本|训练窗口|独立验证|模型仅供试验|预测准确性|效果评估/;
 const COLORS: Record<string, string> = { free: '#20a984', slow: '#e9ae42', congested: '#ed7662', severe: '#bc4664', missing: '#98a3b5' };
 function normalizeSearch(value: string) {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -87,7 +85,7 @@ export default function ConnectedApp() {
     setMessages(old => [...old, { role: 'user', text }]);
     const timer = window.setTimeout(() => controller.abort(), 75000);
     try {
-      const body = { text: question, session_id: session.current, selected_segment_id: selected, mode: selected ? 'auto' : 'live' };
+      const body = { text: question, session_id: session.current, selected_segment_id: selected, mode: 'auto' };
       let reply: ChatReply;
       try { reply = await chatRequest(body, controller.signal); }
       catch (e) {
@@ -113,7 +111,13 @@ export default function ConnectedApp() {
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([request<Bootstrap>('/api/bootstrap', controller.signal), request<{ items: RoadEntry[] }>('/api/roads', controller.signal)])
-      .then(([b, r]) => { setBoot(b); setRoads(r.items); setError(''); })
+      .then(([b, r]) => {
+        if (controller.signal.aborted) return;
+        const visible = r.items.filter(road => road.has_speed !== false);
+        setBoot(b);
+        setRoads(visible);
+        setError('');
+      })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [refresh]);
@@ -159,6 +163,23 @@ export default function ConnectedApp() {
     }
   }, [messages, chatBusy, chatError]);
   const [searchFocus, setSearchFocus] = useState<RoadEntry | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const searchBox = useRef<HTMLDivElement>(null);
+  const listToggle = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!listOpen) return;
+    function closeOutside(event: Event) {
+      if (event.target instanceof Node && !searchBox.current?.contains(event.target)) setListOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, [listOpen]);
+
   const [searchComposing, setSearchComposing] = useState(false);
   const term = normalizeSearch(query);
   const filtered = useMemo(() => roads.filter(road =>
@@ -174,12 +195,21 @@ export default function ConnectedApp() {
     setSearchFocus({ ...road });
   }
 
+  function pickFromList(entries: RoadEntry[]) {
+    const road = entries.find(item => item.id === id) ?? preferredSegment(entries);
+    if (!road) return;
+    setListOpen(false);
+    setQuery('');
+    locate(road);
+    listToggle.current?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
-    if (!term || searchComposing || !preferred || (!exact.length && matches.length !== 1)) return;
+    if (listOpen || !term || searchComposing || !preferred || (!exact.length && matches.length !== 1)) return;
     const timer = window.setTimeout(() => locate(preferred), 220);
     return () => window.clearTimeout(timer);
     // Refreshing the same road list must not move the map while the user pans.
-  }, [term, searchComposing, preferred?.id, exact.length, matches.length]);
+  }, [listOpen, term, searchComposing, preferred?.id, exact.length, matches.length]);
 
   const target = detail?.forecast.find(p => p.minutes === step);
   const speed = step === 0 ? detail?.latest_observed_speed ?? detail?.speed : target?.speed;
@@ -201,12 +231,45 @@ export default function ConnectedApp() {
   return <div className="app-shell connected-app">
     <header className="app-header">
       <div className="brand"><span className="brand-symbol"><Route size={24} /></span><span><strong>路见 <small>闵行出行助手</small></strong><span className="brand-caption">MINHANG TRAVEL AGENT</span></span></div>
-      <div className="header-search"><Search size={16} /><input aria-label="搜索真实道路" placeholder="搜索道路名称、方向或区段" value={query} onChange={e => { setQuery(e.target.value); setSearchFocus(null); }}
-        onCompositionStart={() => setSearchComposing(true)}
-        onCompositionEnd={() => setSearchComposing(false)}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && term && preferred) locate(preferred);
-        }} /></div>
+      <div className="header-search" ref={searchBox} onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape' && listOpen) {
+          setListOpen(false);
+          listToggle.current?.focus({ preventScroll: true });
+        }
+        if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        if (!listOpen) {
+          setListOpen(true);
+          return;
+        }
+        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.road-list button'));
+        const index = controls.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === 'ArrowDown' ? index + 1 : index <= 0 ? controls.length - 1 : index - 1;
+        controls[next]?.focus();
+      }}>
+        <Search size={16} aria-hidden="true" />
+        <input aria-label="搜索真实道路" placeholder="搜索道路名称、方向或区段" value={query}
+          onChange={e => { setQuery(e.target.value); setSearchFocus(null); }}
+          onCompositionStart={() => setSearchComposing(true)}
+          onCompositionEnd={() => setSearchComposing(false)}
+          onKeyDown={e => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || !term || !preferred) return;
+            if (listOpen) pickFromList([preferred]);
+            else locate(preferred);
+          }} />
+        {query && <button type="button" className="road-clear" aria-label="清空道路搜索" onClick={() => {
+          setQuery('');
+          setSearchFocus(null);
+          searchBox.current?.querySelector('input')?.focus();
+        }}><X size={15} /></button>}
+        <button type="button" ref={listToggle} className="road-toggle" aria-expanded={listOpen}
+          aria-controls={listOpen ? 'road-list' : undefined} aria-label={listOpen ? '收起道路列表' : '展开道路列表'}
+          onClick={() => setListOpen(open => !open)}>
+          <ChevronDown size={20} strokeWidth={2.4} aria-hidden="true" />
+        </button>
+        {listOpen && <RoadList key={term} roads={filtered} selectedId={id} onPick={pickFromList} />}
+      </div>
       <span className="demo-badge">路况展示</span>
       <button className="connected-refresh" onClick={() => setRefresh(x => x + 1)} aria-label="刷新数据"><RefreshCw size={17} /></button>
     </header>
@@ -226,15 +289,21 @@ export default function ConnectedApp() {
             {welcome && <div className="connected-welcome" aria-label="路见欢迎页"><span className="welcome-route-mark"><Route size={36} strokeWidth={1.8} /></span><span className="welcome-wordmark">路见</span><h1>看看路况，再从容出发。</h1><p>和路见聊聊出行，或在地图上选一段路。</p></div>}
             {detail && <article ref={detailRef} className="connected-detail" aria-label="所选道路详情">
               <div className="detail-heading"><h2>{detail.name}</h2><span className={`status-badge ${state}`}>{LABELS[state]}</span></div>
-              <p>{detail.direction}</p>
+              <p><span>{detail.direction}</span>{detail.observed_at && <> · <time dateTime={detail.observed_at}>{displayTime(detail.observed_at)}</time></>}</p>
               {linked && detail.id === chatRoadId && <div className="connected-agent-notice" role="status">
                 <p>{chatBusy ? '正在查询该路段…' : latest?.text}</p>
               </div>}
-              <div className="detail-metrics"><div><span>{step ? `预测起点 +${step} 分钟` : '采集速度'}</span><strong>{speed == null ? '—' : speed.toFixed(step ? 2 : 1)}<small>km/h</small></strong></div>
-                <div><span>输入窗口</span><strong>{detail.window_steps ?? '—'}<small>步</small></strong></div></div>
+              <div className="detail-metrics">
+                <div>
+                  {step ? <span>预测起点 +{step} 分钟</span> : <span className="speed-label">实时速度</span>}
+                  <strong>{speed == null ? '—' : speed.toFixed(step ? 2 : 1)}<small>km/h</small></strong>
+                </div>
+              </div>
               {target && <p className="connected-note">预测目标：{displayTime(target.target_at)}</p>}
-              {detail.warnings.filter(w => !hiddenSampleWarnings.has(w)).map(w => <p key={w} className="connected-warning" role="status">{w}</p>)}
-              {detail.forecast_state !== 'available' && <p className="connected-note">{LABELS[detail.forecast_state] || detail.forecast_state} · {QUALITY[detail.model_quality || ''] || '模型质量暂无信息'}</p>}
+              {detail.warnings.filter(w => !modelTrainingWarning.test(w)).map(w => <p key={w} className="connected-warning" role="status">{w}</p>)}
+              {detail.forecast_state !== 'available' && <p className="connected-note">
+                {LABELS[detail.forecast_state] || detail.forecast_state}
+              </p>}
               {detail.forecast.length > 0 && <div className="connected-steps" aria-label="查看时距">{STEPS.map(h => <button key={h} className={step === h ? 'active' : ''} onClick={() => setStep(h)}>{h ? `+${h}分` : '采集'}</button>)}</div>}
               {hasChartData ? <ConnectedPlot key={detail.id} detail={detail} step={step} onSelect={setStep} /> : <div className="connected-chart-empty" role="status">该区段暂无可用的速度观测。</div>}
               <div className="connected-forecast-values">{detail.forecast.map(p => <button className={step === p.minutes ? 'active' : ''} key={p.minutes} onClick={() => setStep(p.minutes)}><span>+{p.minutes} 分钟</span><strong>{p.speed.toFixed(2)} km/h</strong><span>{LABELS[p.status]}</span></button>)}</div>
@@ -243,11 +312,8 @@ export default function ConnectedApp() {
             <section className="connected-conversation" aria-label="路见问答记录">
               {messages.map((m, i) => <article className={`connected-chat-message ${m.role}`} key={i}>
                 <strong>{m.role === 'user' ? '你' : '路见'}</strong><p>{m.text}</p>
-                {m.reply && <div className="connected-chat-evidence">
+                {!!m.reply?.candidates?.length && <div className="connected-chat-evidence">
                   {m.reply.candidates?.map(c => <button className="connected-candidate" key={c.id} onClick={() => { const road = roads.find(r => r.id === c.id); if (road) { setQuery(''); locate(road); } }}>选择 {c.name} · {c.direction}</button>)}
-                  <span>回答参考时间：{displayTime(m.reply.reference_at)}</span>
-                  {m.reply.cards.map(c => <div key={c.id}><b>{c.name} · {c.direction}</b><span>采集：{displayTime(c.observed_at)} · {c.speed == null ? '当前数据不可用' : `${c.speed.toFixed(1)} km/h`}</span>{c.forecast.length > 0 && <span>六步速度：{c.forecast.map(p => `${p.minutes}分 ${p.speed.toFixed(1)}`).join(' / ')} km/h</span>}</div>)}
-                  <span>数据查询 {m.reply.tool_calls.length} 次 · 证据 {m.reply.evidence_ids.length} 项{m.reply.guarded ? ' · 已应用数据可靠性保护' : ''}</span>
                 </div>}
               </article>)}
               {chatBusy && <p role="status">路见正在查询数据并整理回答…</p>}

@@ -8,8 +8,7 @@ import sqlite3
 import sys
 import threading
 import time
-import uuid
-from collections import Counter, defaultdict
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -57,6 +56,8 @@ class Driver:
         active = json.loads((self.models/'active.json').read_text(encoding='utf-8'))
         self.registry = json.loads((self.models/'runs'/active['run_id']/'registry.json').read_text(encoding='utf-8'))
         self.model_by_pair = {(m['road_name'],m['direction']):m for m in self.registry['roads']}
+        preferences = map_settings.with_name('segment_preferences.json')
+        self.segment_preferences = json.loads(preferences.read_text(encoding='utf-8')) if preferences.is_file() else {}
         from display_selection import Display
         self.display = Display(self)
         self._predictor = None
@@ -82,10 +83,39 @@ class Driver:
         if conn is None:
             with self.connect() as reader:
                 return self.refresh_roads(reader)
-        roads = [dict(r) for r in conn.execute('SELECT * FROM roads ORDER BY name,direction,road_id')]
-        state = (roads, {r['road_id']: r for r in roads}, Counter((r['name'], r['direction']) for r in roads))
+        now = datetime.now(UTC)
+        records = [dict(row) for row in conn.execute('''
+            SELECT r.*,
+                (SELECT o.queried_at FROM observations o WHERE o.road_id=r.road_id
+                 ORDER BY o.queried_at DESC,o.snapshot_id DESC,o.source_row DESC LIMIT 1) AS observation_latest_at,
+                (SELECT o.queried_at FROM observations o WHERE o.road_id=r.road_id
+                 AND o.queried_at<=? AND o.speed_kmh BETWEEN 0 AND 180
+                 ORDER BY o.queried_at DESC,o.snapshot_id DESC,o.source_row DESC LIMIT 1) AS last_speed_at
+            FROM roads r ORDER BY r.name,r.direction,r.road_id
+        ''', (iso(now),))]
+        # Keep every ID addressable, but only offer the preferred extent for a reviewed pair.
+        by_id = {r['road_id']: r for r in records}
+        pairs = Counter((r['name'], r['direction']) for r in records)
+        hidden = set()
+        cutoff = iso(now - timedelta(minutes=5))
+        recent = {r['road_id'] for r in records if r['last_speed_at'] and r['last_speed_at'] > cutoff}
+        for model_id, preference in self.segment_preferences.items():
+            primary = by_id.get(preference['preferred'])
+            alternate = by_id.get(preference['alternate'])
+            if not primary or not alternate or primary is alternate:
+                continue
+            pair = (primary['name'], primary['direction'])
+            if pairs[pair] != 2 or pair != (alternate['name'], alternate['direction']):
+                continue
+            if self.model_by_pair.get(pair, {}).get('road_id') != model_id:
+                continue
+            if alternate['road_id'] in recent and primary['road_id'] not in recent:
+                primary, alternate = alternate, primary
+            primary['identity_basis'] = 'preferred_source_extent'
+            hidden.add(alternate['road_id'])
+        roads = [r for r in records if r['road_id'] not in hidden]
         with self._state_lock:
-            self._road_state = state
+            self._road_state = (roads, by_id, pairs)
         return roads
 
     def close(self):
@@ -120,8 +150,6 @@ class Driver:
             c.execute('''CREATE TABLE IF NOT EXISTS driver_forecast_meta (
                 road_id TEXT PRIMARY KEY REFERENCES roads(road_id), issued_at TEXT NOT NULL,
                 payload_json TEXT NOT NULL, mode TEXT NOT NULL)''')
-            c.execute('''CREATE TABLE IF NOT EXISTS driver_runs (
-                run_id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at TEXT NOT NULL, payload_json TEXT NOT NULL)''')
             c.execute('CREATE TABLE IF NOT EXISTS driver_state (key TEXT PRIMARY KEY,value TEXT NOT NULL)')
             c.execute("""CREATE TABLE IF NOT EXISTS driver_replay_forecasts (
                 road_id TEXT NOT NULL REFERENCES roads(road_id),
@@ -166,7 +194,8 @@ class Driver:
 
     def model(self, road):
         pair=(road['name'],road['direction'])
-        if self.pairs[pair] != 1: return None,'ambiguous_identity'
+        if self.pairs[pair] != 1 and road.get('identity_basis') != 'preferred_source_extent':
+            return None,'ambiguous_identity'
         model=self.model_by_pair.get(pair)
         if not model: return None,'no_matching_model'
         return model, 'ready' if model['status']=='ready' else 'model_unavailable'
@@ -190,11 +219,7 @@ class Driver:
                 row=c.execute("SELECT value FROM driver_state WHERE key='replay_at'").fetchone()
                 if row:return stamp(row[0])
             latest=c.execute('SELECT MAX(queried_at) FROM observations').fetchone()[0]
-        # Explicit historical mode; leave 30 minutes of later real observations for evaluation.
-        if latest is None:
-            return None
-        last=stamp(latest)-timedelta(minutes=30)
-        return datetime.fromtimestamp(slot(last)*300,UTC)+timedelta(seconds=59,microseconds=999999)
+        return stamp(latest) if latest else None
 
     def predictor(self):
         if self._predictor is None:
@@ -214,7 +239,7 @@ class Driver:
             if hasattr(e,'code'):return None,str(e.code)
             raise
         result['canonical_road_id']=road['road_id']
-        result['identity_basis']='unique_exact_name_direction'
+        result['identity_basis']=road.get('identity_basis', 'unique_exact_name_direction')
         return result,None
 
     def publish(self,road_id,result,mode):
@@ -244,102 +269,28 @@ class Driver:
                       (road_id,iso(origin),json.dumps(result,ensure_ascii=False,allow_nan=False),mode))
         return True
 
-    def replay(self,at):
-        if at is None: raise ValueError('尚未导入观测，无法运行历史回放')
-        self.refresh_roads()
-        counts=Counter();errors=[]
-        for road in self.roads:
-            meta,reason=self.model(road)
-            if reason!='ready':counts[reason]+=1;continue
-            start=at-timedelta(minutes=5*(meta['window']+3))
-            with self.connect() as c:rows=self.raw_history(c,road['road_id'],start,at)
-            result,reason=self.compute(road,at,rows)
-            if result:
-                published=self.publish(road['road_id'],result,'replay')
-                counts['published' if published else 'older_than_existing']+=1
-            else:
-                counts[reason]+=1;errors.append({'road_id':road['road_id'],'reason':reason})
-        with self.connect(True) as c:
-            c.execute('INSERT OR REPLACE INTO driver_state VALUES(?,?)',('replay_at',iso(at)))
-        return {'reference_at':iso(at),'counts':dict(counts),'errors':errors}
-
-    def backtest(self,origins_per_road=3):
-        self.refresh_roads()
-        stats=defaultdict(lambda:{'n':0,'abs':0.,'sq':0.,'baseline_abs':0.,'baseline_sq':0.})
-        counts=Counter();per_road=[]
-        for road in self.roads:
-            meta,reason=self.model(road)
-            if reason!='ready':counts[reason]+=1;continue
-            if meta.get('training_mode')!='chronological_split':counts['fit_only_not_independent']+=1;continue
-            with self.connect() as c:
-                rows=[dict(r) for r in c.execute('SELECT queried_at,speed_kmh,quality FROM observations WHERE road_id=? ORDER BY queried_at,snapshot_id,source_row',(road['road_id'],))]
-            if not rows:continue
-            buckets={slot(stamp(r['queried_at'])):r for r in rows}
-            first,last=min(buckets),max(buckets)
-            test_start=first+int((last-first+1)*.85)
-            eligible=[s for s in sorted(buckets) if s>=test_start and all(finite_speed(buckets.get(s+h,{}).get('speed_kmh')) is not None for h in range(1,7))]
-            selected=[] if not eligible else sorted({eligible[round(i*(len(eligible)-1)/max(origins_per_road-1,1))] for i in range(origins_per_road)})
-            success=0
-            for s in selected:
-                at=stamp(buckets[s]['queried_at'])
-                history=[r for r in rows if at-timedelta(minutes=5*(meta['window']+3))<=stamp(r['queried_at'])<=at]
-                result,reason=self.compute(road,at,history)
-                if result is None:counts['failed_'+str(reason)]+=1;continue
-                baseline=next((finite_speed(buckets.get(s-h,{}).get('speed_kmh')) for h in range(3) if finite_speed(buckets.get(s-h,{}).get('speed_kmh')) is not None),None)
-                if baseline is None:continue
-                if not self.publish(road['road_id'],result,'replay'):counts['older_result_not_published']+=1
-                success+=1
-                for p in result['predictions']:
-                    actual=finite_speed(buckets[s+p['step']]['speed_kmh']);prediction=p['r']*result['v_free_kmh']
-                    st=stats[p['step']];st['n']+=1;st['abs']+=abs(prediction-actual);st['sq']+=(prediction-actual)**2
-                    st['baseline_abs']+=abs(baseline-actual);st['baseline_sq']+=(baseline-actual)**2
-            counts['evaluated_origins']+=success
-            per_road.append({'road_id':road['road_id'],'name':road['name'],'direction':road['direction'],
-                             'evaluated_origins':success,'model_quality':meta.get('model_quality'),'identity_basis':'unique_exact_name_direction'})
-        metrics=[{'minutes':h*5,'n':v['n'],'mae_kmh':v['abs']/v['n'],'rmse_kmh':math.sqrt(v['sq']/v['n']),
-                  'baseline_mae_kmh':v['baseline_abs']/v['n'],'baseline_rmse_kmh':math.sqrt(v['baseline_sq']/v['n'])} for h,v in sorted(stats.items()) if v['n']]
-        report={'counts':dict(counts),'metrics':metrics,'roads':per_road,
-                'scope':'冻结模型，沿用原训练时间跨度末15%，每道路最多等距取若干起点；真实未来标签不填补。非全量精度评估。',
-                'model_version':self.registry['run_id'],'created_at':iso(datetime.now(UTC))}
-        with self.connect(True) as c:
-            c.execute('INSERT INTO driver_runs VALUES(?,?,?,?)',(uuid.uuid4().hex,'backtest',report['created_at'],json.dumps(report,ensure_ascii=False)))
-        return report
-
     def boot(self):
         self.refresh_roads()
-        replay_at = self.reference('replay')
         with self.connect() as c:
             span=c.execute('SELECT MIN(queried_at),MAX(queried_at),COUNT(*) FROM observations').fetchone()
         return {'agent_ready':self.agent.status(),'horizons':[0,5,10,15,20,25,30], 'road_count':len(self.roads),
                 'observation_count':span[2],'data_start':span[0],'data_end':span[1],
-                'replay_at':iso(replay_at) if replay_at is not None else None,'model_version':self.registry['run_id'],
+                'replay_at':None,'model_version':self.registry['run_id'],
                 'coordinate_system':self.config.get('coordinate_system','unverified'),
                 'agent_notice':'路见问答已接入DeepSeek；回答依据本轮查询数据。' if self.agent.status() else 'Agent配置或密钥未准备好，请检查agent设置目录。'}
 
     def listing(self):
-        with self.connect() as c:
-            records = [dict(r) for r in c.execute('''SELECT r.*, (
-                SELECT o.queried_at FROM observations o WHERE o.road_id=r.road_id
-                ORDER BY o.queried_at DESC,o.snapshot_id DESC,o.source_row DESC LIMIT 1
-                ) AS observation_latest_at FROM roads r ORDER BY r.name,r.direction,r.road_id''')]
-            latest = {r['road_id']: r.pop('observation_latest_at') for r in records}
-            roads = records
-            pairs = Counter((r['name'], r['direction']) for r in roads)
-            with self._state_lock:
-                self._road_state = (roads, {r['road_id']:r for r in roads}, pairs)
-            items = []
-            for road in roads:
-                meta = self.model_by_pair.get((road['name'], road['direction']))
-                reason = ('ambiguous_identity' if pairs[(road['name'], road['direction'])] != 1 else
-                          'no_matching_model' if meta is None else
-                          'ready' if meta['status'] == 'ready' else 'model_unavailable')
-                if reason == 'ambiguous_identity': meta = None
-                items.append({'id':road['road_id'],'name':road['name'],'direction':road['direction'] or '方向待补充',
-                              'section':road['road_id'][-8:],'model_state':reason,
-                              'model_quality':meta.get('model_quality') if meta else None,
-                              'window_steps':meta.get('window') if meta else None,
-                              'last_seen_at':latest.get(road['road_id']), 'geometry':self.geometry(road)})
-        return {'items':items,'total':len(items)}
+        items = []
+        for road in self.refresh_roads():
+            meta, reason = self.model(road)
+            items.append({
+                'id': road['road_id'], 'name': road['name'], 'direction': road['direction'] or '方向待补充',
+                'section': road['road_id'][-8:], 'model_state': reason, 'has_speed': road['last_speed_at'] is not None,
+                'model_quality': meta.get('model_quality') if meta else None,
+                'window_steps': meta.get('window') if meta else None,
+                'last_seen_at': road['observation_latest_at'], 'geometry': self.geometry(road)
+            })
+        return {'items': items, 'total': len(items)}
 
     @staticmethod
     def valid_publication(rows, meta):
@@ -369,26 +320,32 @@ class Driver:
             return False
 
     def display_detail(self, road_id):
-        # Leave explicit live/replay consumers and persisted batches untouched.
         base = self.detail(road_id, 'live')
         road = self.road_by_id[road_id]
         meta, reason = self.model(road)
         now = stamp(base['reference_at'])
-        choice = self.display.select(road, meta, now) if reason == 'ready' else None
-        if choice is None:
-            # Even an unmodelled segment can have useful measured history.
-            with self.connect() as conn:
-                row = conn.execute('''SELECT queried_at FROM observations
-                    WHERE road_id=? AND queried_at<=? AND speed_kmh BETWEEN 0 AND 180
-                    ORDER BY queried_at DESC,snapshot_id DESC,source_row DESC LIMIT 1''',
-                    (road_id, iso(now))).fetchone()
-            if row:
-                base = self.detail(road_id, 'replay', row[0])
-                if now - stamp(row[0]) < timedelta(minutes=5):
-                    base['mode'] = 'live'
-            if reason != 'ready':
-                base.update(forecast_state=reason, forecast=[])
+        with self.connect() as conn:
+            row = conn.execute('''SELECT queried_at,speed_kmh FROM observations
+                WHERE road_id=? AND queried_at<=? AND speed_kmh BETWEEN 0 AND 180
+                ORDER BY queried_at DESC,snapshot_id DESC,source_row DESC LIMIT 1''',
+                (road_id, iso(now))).fetchone()
+        if row is None:
             return base
+
+        latest = stamp(row['queried_at'])
+        fresh = now - latest < timedelta(minutes=5)
+        choice = self.display.select(road, meta, now) if reason == 'ready' else None
+        # Never replace a fresh measurement with an older model window.
+        if not choice or (fresh and choice[1][-1][0] < latest):
+            reading = self.detail(road_id, 'replay', row['queried_at'])
+            speed = row['speed_kmh']
+            reference = reading['reference_speed']
+            ratio = speed / reference if reference else None
+            reading.update(mode='live' if fresh else 'replay', observation_source='sqlite',
+                           speed=speed, latest_observed_speed=speed, r=ratio, status=status(ratio),
+                           data_state='complete', imputed_steps=0, forecast=[], warnings=[],
+                           forecast_state=reason if reason!='ready' else 'no_forecast')
+            return reading
         source, records, result = choice
         at, speed = records[-1]
         ref = result['v_free_kmh']
@@ -402,8 +359,7 @@ class Driver:
         points = [dict(minutes=p['step']*5, speed=round(p['r']*ref, 2), r=p['r'],
                        status=status(p['r']), target_at=iso(stamp(p['target_time'])),
                        low=None, high=None) for p in result['predictions']]
-        live = (source == 'sqlite' and now - at < timedelta(minutes=5)
-                and base['forecast_state'] != 'future_timestamp')
+        live = now - at < timedelta(minutes=5)
         base.update(mode='live' if live else 'replay', observation_source=source,
                     reference_at=iso(at), observed_at=iso(at), historical_at=iso(at),
                     latest_observed_speed=speed, speed=speed, r=speed/ref,
@@ -497,14 +453,9 @@ class Driver:
                 declared=self.map_settings.get('imported_coordinate_system','unverified')
         return display_geometry(road['polyline'],declared)
 
-    def latest_report(self):
-        with self.connect() as c:
-            exists=c.execute("SELECT 1 FROM sqlite_master WHERE name='driver_runs'").fetchone()
-            row=c.execute("SELECT payload_json FROM driver_runs WHERE kind='backtest' ORDER BY created_at DESC LIMIT 1").fetchone() if exists else None
-        return json.loads(row[0]) if row else {'metrics':[],'counts':{}}
-
 class ThreadedServer(ThreadingMixIn,WSGIServer):
     daemon_threads=True
+    allow_reuse_address = sys.platform != "win32"
 
 class App:
     def __init__(self,driver):self.driver=driver
@@ -534,8 +485,7 @@ class App:
                 elif path=='/api/roads':data=self.driver.listing()
                 elif path.startswith('/api/roads/'):
                     if set(q)-{'mode','at'}:raise ValueError('未知参数')
-                    data=self.driver.detail(unquote(path[len('/api/roads/'):]),q.get('mode','live'),q.get('at'))
-                elif path=='/api/backtest/latest':data=self.driver.latest_report()
+                    data=self.driver.detail(unquote(path[len('/api/roads/'):]),q.get('mode','auto'),q.get('at'))
                 elif path.startswith('/api/'):
                     code=405 if path.startswith('/api/agent') else 404
                     data={'error':'问答接口须使用POST和application/json' if code==405 else '接口不存在'}
@@ -590,23 +540,16 @@ def main():
     parser.add_argument('--backup-directory',type=Path)
     sub=parser.add_subparsers(dest='command',required=True)
     backup=sub.add_parser('backup');backup.add_argument('target',type=Path)
-    bt=sub.add_parser('backtest');bt.add_argument('--origins-per-road',type=int,default=3)
-    replay=sub.add_parser('replay');replay.add_argument('--at')
     server=sub.add_parser('serve');server.add_argument('--port',type=int,default=8780);server.add_argument('--watch',action='store_true')
     args=parser.parse_args()
     driver=Driver(args.root,args.database,args.config)
     if args.command=='backup':print(driver.backup(args.target));return
-    if args.command in ('backtest','replay') or getattr(args,'watch',False):
+    if args.watch:
         backup_dir=args.backup_directory or driver.root/'驱动程序/运行数据/备份'
         if not backup_dir.is_absolute():backup_dir=driver.root/backup_dir
         backup_path=backup_dir/('traffic-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')+'.sqlite3')
         print('写入前备份：'+driver.backup(backup_path),flush=True)
         driver.initialize()
-    if args.command=='backtest':
-        if not 1<=args.origins_per_road<=100:parser.error('起点数量须在1至100')
-        report=driver.backtest(args.origins_per_road);replay=driver.replay(driver.reference('replay'))
-        print(json.dumps({'backtest_counts':report['counts'],'metrics':report['metrics'],'final_replay':replay['counts'],'replay_at':replay['reference_at']},ensure_ascii=False,indent=2));return
-    if args.command=='replay':print(json.dumps(driver.replay(driver.reference('replay',args.at)),ensure_ascii=False,indent=2));return
     stop=threading.Event()
     if args.watch:threading.Thread(target=watch,args=(driver,stop),daemon=True).start()
     try:

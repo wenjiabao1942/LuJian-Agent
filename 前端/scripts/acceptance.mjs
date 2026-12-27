@@ -45,7 +45,6 @@ await page.route('**/api/**', async route => {
     return reply({ session_id:'B'.repeat(24), text:'依据查询数据返回的离线测试回答。', segment_ids:[body.selected_segment_id || sid],
       evidence_ids:['fixture-evidence'], tool_calls:['traffic_get_segment_context'], cards:[detail(body.selected_segment_id || sid,body.mode)], candidates:[], data_mode:body.mode,reference_at:at,guarded:false });
   }
-  if (url.pathname === '/api/backtest/latest') return reply({ metrics:[] });
   return reply({error:'unexpected test route'},404);
 });
 const check = text => console.log('PASS '+text);
@@ -56,6 +55,17 @@ try {
   assert.equal(await page.locator('.connected-detail').count(),0);
   assert.ok(await page.getByLabel('向路见提问').isVisible());
   check('welcome shows Lujian branding and composer without a road list');
+  const toggle = page.getByRole('button', { name: '展开道路列表' });
+  await toggle.click();
+  await page.getByRole('button', { name: '联调测试路的区段' }).click();
+  await page.getByRole('button', { name: '北向测试段', exact: true }).click();
+  await page.locator('.connected-detail').getByText('北向测试段', { exact: true }).waitFor();
+  assert.equal(await page.locator('.traffic-road-hit[aria-label*="北向测试段"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.road-list').count(), 0);
+  await toggle.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.road-list').count(), 0);
+  check('road menu selection links the full direction to the map and detail');
   await page.getByRole('button',{name:'地图选择联调测试路 · 南向测试段 · 区段 bbbbbbbb',exact:true}).press('Enter');
   await page.getByRole('article',{name:'所选道路详情'}).getByText('南向测试段',{exact:true}).waitFor();
   assert.equal(await page.locator('.traffic-road-hit').count(),2);
@@ -83,7 +93,8 @@ try {
   assert.equal(requestedMode,'auto');
   assert.equal(await page.getByLabel('数据查看模式').count(),0);
   assert.equal(await page.locator('.connected-history-notice').count(),0);
-  assert.ok(!(await page.locator('.connected-detail').innerText()).includes('采集时间：'));
+  assert.equal(await page.locator('.connected-detail time[datetime]').getAttribute('datetime'), at);
+  assert.doesNotMatch(await page.locator('.connected-detail').innerText(), /历史|回测|回放/);
   assert.equal(await page.locator('.connected-forecast-values button').count(),6);
   await page.getByRole('button',{name:'+30分',exact:true}).click();
   assert.ok((await page.locator('.detail-metrics').innerText()).includes('36.0'));
@@ -99,8 +110,9 @@ try {
   check('background refresh retains the detail instead of flashing blank');
   await page.getByLabel('向路见提问').fill('查询测试'); await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.locator('.connected-chat-message.assistant').waitFor();
-  assert.ok((await page.locator('.connected-chat-evidence').innerText()).includes('证据'));
-  check('chat renders returned answer and trusted source cards');
+  assert.equal(await page.locator('.connected-chat-message.assistant p').innerText(), '依据查询数据返回的离线测试回答。');
+  assert.equal(await page.locator('.connected-chat-message.assistant .connected-chat-evidence').count(), 0);
+  check('chat displays the original answer without a fixed footer');
   expireNext=true;
   await page.getByLabel('向路见提问').fill('追问测试'); await page.getByRole('button',{name:'发送',exact:true}).click();
   await page.getByText('服务中的旧会话已失效，已重新建立对话；此前上下文不再沿用。',{exact:true}).waitFor();

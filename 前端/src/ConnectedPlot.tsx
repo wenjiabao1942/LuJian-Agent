@@ -21,7 +21,7 @@ function Overview({ detail, step }: { detail: Detail; step: Step }) {
         axisLabel: { formatter: (value: number) => new Date(value).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false }) } },
       yAxis: { type: 'value', scale: true, minInterval: 0.01, name: 'km/h', splitLine: { lineStyle: { color: '#edf1f6' } } },
       series: [
-        { name: '历史采集', type: 'line', data: history, connectNulls: false, symbolSize: 4, lineStyle: { color: '#8d9bb0' }, itemStyle: { color: '#8d9bb0' } },
+        { name: '采集速度', type: 'line', data: history, connectNulls: false, symbolSize: 4, lineStyle: { color: '#8d9bb0' }, itemStyle: { color: '#8d9bb0' } },
         { name: '模型预测', type: 'line', data: forecast, connectNulls: false, symbolSize: 6, lineStyle: { color: '#3478ee', type: 'dashed' }, itemStyle: { color: '#3478ee' },
           markLine: { symbol: 'none', label: { show: false }, data: [{ xAxis: origin + step * 60000 }] } },
       ],
@@ -30,7 +30,7 @@ function Overview({ detail, step }: { detail: Detail; step: Step }) {
     observer.observe(element.current);
     return () => { observer.disconnect(); chart.dispose(); };
   }, [detail, step]);
-  return <div className="connected-plot" ref={element} role="img" aria-label="历史真实速度与未来六步模型预测，无置信区间" />;
+  return <div className="connected-plot" ref={element} role="img" aria-label="采集速度与六步模型预测，无置信区间" />;
 }
 
 
@@ -43,7 +43,7 @@ function ForecastCurve({ detail, step, onSelect }: PlotProps) {
   const high = Math.max(...values);
   const span = +(high - low).toFixed(2);
   if (span === 0) return <div className="forecast-steady">
-    <span>未来 30 分钟预计持平</span>
+    <span>30 分钟预测预计持平</span>
     <strong>{low.toFixed(2)} <small>km/h</small></strong>
     <span>六个时点的预测速度一致</span>
   </div>;
@@ -87,12 +87,12 @@ export default function ConnectedPlot(props: PlotProps) {
   const [overview, setOverview] = useState(false);
   const hasForecast = props.detail.forecast.length > 0;
   return <section className="forecast-panel" aria-label="速度趋势">
-    <div className="forecast-title"><strong>{!hasForecast ? '历史速度' : overview ? '历史与预测' : '未来 30 分钟'}</strong>
-      {hasForecast && <button type="button" onClick={() => setOverview(!overview)}>{overview ? '放大预测' : '对照历史'}</button>}
+    <div className="forecast-title"><strong>{!hasForecast ? '采集速度' : overview ? '采集与预测' : '30 分钟预测'}</strong>
+      {hasForecast && <button type="button" onClick={() => setOverview(!overview)}>{overview ? '放大预测' : '对照采集'}</button>}
     </div>
     {hasForecast && !overview ? <ForecastCurve {...props}/> : <>
       <Overview detail={props.detail} step={props.step}/>
-      <p className="connected-note">灰线为历史采集{hasForecast && '，蓝色虚线为模型预测'}。缺失时段留空。</p>
+      <p className="connected-note">灰线为采集速度{hasForecast && '，蓝色虚线为模型预测'}。缺失时段留空。</p>
     </>}
   </section>;
 }

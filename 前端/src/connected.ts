@@ -2,6 +2,7 @@ export type Step = 0 | 5 | 10 | 15 | 20 | 25 | 30;
 export interface RoadEntry {
   id: string; name: string; direction: string; section: string;
   model_state: string; model_quality: string | null; window_steps: number | null; last_seen_at: string | null;
+  has_speed?: boolean;
   geometry?: { type: 'LineString'; coordinates: [number, number][] } | null;
 }
 export interface Bootstrap {
@@ -25,10 +26,6 @@ export const LABELS: Record<string, string> = {
   future_timestamp: '数据时间异常，已暂停', available: '预测可用', no_forecast: '暂无已发布预测', data_unreliable: '数据不可靠，已暂停',
   ambiguous_identity: '区段与模型对应关系待确认', no_matching_model: '暂无匹配模型', model_unavailable: '该区段暂无模型',
   different_reference: '预测时间与查看时刻不一致', invalid_batch: '预测批次异常', different_model_version: '预测模型版本不一致',
-};
-export const QUALITY: Record<string, string> = {
-  experimental_minimal_samples: '少样本试验模型', unvalidated: '未独立验证',
-  limited_validation: '有限验证', held_out_evaluated: '有留出评估',
 };
 export function displayTime(value: string | null): string {
   return value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '暂无记录';

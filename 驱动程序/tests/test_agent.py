@@ -19,9 +19,9 @@ class ReplyClient:
         seed=next((m['content'] for m in messages if m['role']=='system' and m['content'].startswith('后端预取')),None)
         if seed:
             p=json.loads(seed.split('：',1)[1]);d=p['data'];eid=p['evidence_id'];sid=d['road']['segment_id']
-            obj={'answer':'该区段数据不可靠，暂时无法判断。','kind':'current','segment_ids':[sid],'evidence_ids':[eid],'facts':[]}
+            obj={'answer':'采集数据不可靠，这次看不出路况。','kind':'unsupported','segment_ids':[sid],'evidence_ids':[eid],'facts':[]}
             if d['health']['can_answer_current']:
-                v=d['current']['speed_kmh'];obj.update(answer=f'参考时刻速度约{v}公里/小时。',facts=[{'evidence_id':eid,'pointer':'/data/current/speed_kmh','value':v}])
+                v=d['current']['speed_kmh'];obj.update(kind='current',answer=f'这段路车速约{v}公里/小时。',facts=[{'evidence_id':eid,'pointer':'/data/current/speed_kmh','value':v}])
         else:
             obj={'answer':'R是速度与本系统参考速度的比值。','kind':'knowledge','segment_ids':[],'evidence_ids':[],'facts':[]}
         if self.change:self.change(obj)
@@ -33,42 +33,44 @@ class AgentChecks(unittest.TestCase):
     def setUpClass(cls):
         cls.root=Path(__file__).resolve().parents[2]
         if not (cls.root/'agent设置/traffic_agent_instruction.py').is_file():raise unittest.SkipTest('需要本项目的instruction配置')
-        cls.d=Driver(cls.root);cls.ref=cls.d.reference('replay')
-        cls.sid=next((r['id'] for r in cls.d.listing()['items'] if r['model_state']=='ready' and cls.d.detail(r['id'],'replay',cls.ref.isoformat())['forecast_state']=='available'),None)
-        if not cls.sid:raise unittest.SkipTest('需要已发布的真实历史回放预测')
+        cls.d = Driver(cls.root)
+        cls.sid = next(r['id'] for r in cls.d.listing()['items'] if r['name']=='东川路' and r['model_state']=='ready')
+        cls.display = cls.d.detail(cls.sid, 'auto')
+        cls.ref = datetime.fromisoformat(cls.display['reference_at'])
 
     def setUp(self):
         self.client=ReplyClient();self.agent=AgentCoordinator(self.d,self.client)
-        self.body={'text':'这段路当时速度怎样？','mode':'replay','selected_segment_id':self.sid}
+        self.body={'text':'这段路当时速度怎样？','mode':'auto','selected_segment_id':self.sid}
 
     def test_named_road_overrides_selected_road_endpoint(self):
         previous = next(r for r in self.d.roads if r['name'] == '虹梅南路' and r['direction'] == '从东川路到银都路')
         first = self.agent.chat(dict(self.body, mode='auto', selected_segment_id=previous['road_id']))
         def incomplete(answer):
-            answer.update(kind='clarify', answer='我先重新查找区段。', segment_ids=[], evidence_ids=[], facts=[])
+            if self.agent.injected_client.calls==1:answer.update(kind='clarify', answer='我先重新查找区段。', segment_ids=[], evidence_ids=[], facts=[])
         self.agent.injected_client = ReplyClient(incomplete)
         result = self.agent.chat(dict(self.body, text='东川路的未来拥堵吗', mode='auto',
                                       selected_segment_id=previous['road_id'], session_id=first['session_id']))
         self.assertEqual(result['cards'][0]['name'], '东川路')
         self.assertEqual(len(result['cards'][0]['forecast']), 6)
         self.assertTrue(result['evidence_ids'])
-        self.assertNotIn('重新查找', result['text'])
+        self.assertEqual(self.agent.injected_client.calls,2)
+        self.assertTrue(result['text'].startswith('这段路车速约'))
 
     def test_known_publication_metadata_and_cards(self):
-        a=adapter_for(self.d,'replay',self.ref)
+        a=adapter_for(self.d,'replay',self.ref,self.display,automatic=True)
         r=a.execute('traffic_get_segment_context',{'segment_id':self.sid,'view':'forecast'})
         self.assertEqual(r['data']['forecast']['availability'],'available')
         self.assertIn(r['data']['forecast']['publication_input_quality'],('complete','imputed'))
         self.assertEqual(r['data']['forecast']['points'][5]['speed_kmh'],a.cards[self.sid]['forecast'][5]['speed'])
 
     def test_replay_does_not_read_later_ground_truth(self):
-        a=adapter_for(self.d,'replay',self.ref);r=a.execute('traffic_get_segment_context',{'segment_id':self.sid})
+        a=adapter_for(self.d,'replay',self.ref,self.display,automatic=True);r=a.execute('traffic_get_segment_context',{'segment_id':self.sid})
         self.assertNotEqual(r['data']['health']['reason'],'future_timestamp')
         for point in r['data']['history']['items']:self.assertLess(datetime.fromisoformat(point['queried_at']),self.ref)
 
     def test_live_data_failure_blocks_answer(self):
         r=self.agent.chat(dict(self.body,mode='live',text='这段路现在速度是多少？'))
-        self.assertTrue(r['guarded']);self.assertIn('不可靠',r['text']);self.assertIsNone(r['cards'][0]['speed'])
+        self.assertEqual(r['text'],'采集数据不可靠，这次看不出路况。');self.assertIsNone(r['cards'][0]['speed'])
 
     def test_session_followup_and_context(self):
         a=self.agent.chat(self.body);b=self.agent.chat(dict(self.body,text='那刚才呢？',session_id=a['session_id']))
@@ -81,21 +83,40 @@ class AgentChecks(unittest.TestCase):
         self.agent.injected_client=ReplyClient(lambda o:o['facts'][0].update(value=999))
         with self.assertRaises(AgentError):self.agent.chat(self.body)
 
-    def test_invented_number_in_prose_is_guarded(self):
-        self.agent.injected_client=ReplyClient(lambda o:o.update(answer='当前速度999公里/小时。'))
-        r=self.agent.chat(self.body);self.assertTrue(r['guarded']);self.assertNotIn('999',r['text'])
+    def test_invalid_speed_retried_without_replacing_model_text(self):
+        def revise(obj):
+            if self.client.calls==1:
+                obj['answer']='当前速度999公里/小时。'
+            else:
+                obj['answer']='这段路的车速可以查到。'
+        self.client.change=revise
+        result=self.agent.chat(self.body)
+        self.assertEqual(self.client.calls,2)
+        self.assertTrue(result['guarded'])
+        self.assertEqual(result['text'],'这段路的车速可以查到。')
 
-    def test_step_number_cannot_be_used_as_fake_speed(self):
-        self.agent.injected_client=ReplyClient(lambda o:o.update(answer='当前速度约6公里/小时。'))
-        r=self.agent.chat(self.body);self.assertTrue(r['guarded']);self.assertNotRegex(r['text'],r'(?<![\d.])6公里/小时')
+    def test_invalid_speed_never_turns_into_a_canned_answer(self):
+        for v in [999,6]:
+            with self.subTest(speed=v):
+                self.agent.injected_client=ReplyClient(lambda o:o.update(answer=f'车速约{v}公里/小时。'))
+                with self.assertRaises(AgentError):self.agent.chat(self.body)
+
+    def test_replay_time_is_not_prefixed_by_backend(self):
+        self.client.change=lambda o:o.update(answer='以下是历史回放数据。' if self.client.calls==1 else '这段路的车速有变化。')
+        result=self.agent.chat(self.body)
+        self.assertEqual(self.client.calls,2)
+        self.assertEqual(result['text'],'这段路的车速有变化。')
 
     def test_unknown_evidence_rejected(self):
         self.agent.injected_client=ReplyClient(lambda o:o.update(evidence_ids=['invented']))
         with self.assertRaises(AgentError):self.agent.chat(self.body)
 
     def test_cause_question_not_replaced_by_speed_summary(self):
+        reply='能查到车速，但无法核实事故。'
+        self.client.change=lambda o:o.update(answer=reply if self.client.calls>1 else '历史数据显示发生了事故。')
         r=self.agent.chat(dict(self.body,text='那可以确认是事故导致的吗？'))
-        self.assertIn('不能确认',r['text']);self.assertIn('事故',r['text'])
+        self.assertEqual(self.client.calls,2)
+        self.assertEqual(r['text'],reply)
 
     def test_general_knowledge_without_traffic_query(self):
         r=self.agent.chat({'text':'R是什么意思？','mode':'live'})

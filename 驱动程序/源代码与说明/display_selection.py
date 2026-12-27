@@ -1,9 +1,6 @@
 """Read-only per-segment display selection. No writes to either forecast table."""
-import csv
-from collections import defaultdict
 from datetime import datetime, timezone
 from functools import lru_cache
-from threading import Lock
 
 UTC = timezone.utc
 
@@ -43,35 +40,7 @@ def latest_window(rows, window, cutoff):
 class Display:
     def __init__(self, driver):
         self.driver = driver
-        self.archive = driver.root / 'traffic_training_data' / 'traffic_observations.csv'
-        self.lock = Lock()
-        self.signature = None
-        self.index = {}
         self.predict = lru_cache(maxsize=256)(self._predict)
-
-    def archive_rows(self, road):
-        try:
-            stat = self.archive.stat()
-        except FileNotFoundError:
-            return ()
-        with self.lock:
-            signature = (stat.st_mtime_ns, stat.st_size)
-            if signature != self.signature:
-                data = defaultdict(list)
-                with self.archive.open(encoding='utf-8-sig', newline='') as source:
-                    for row in csv.DictReader(source):
-                        try:
-                            at = datetime.fromisoformat(row['timestamp'])
-                            if at.tzinfo is None:
-                                continue
-                            speed = float(row['speed_kmh']) if row['speed_kmh'] else None
-                            data[row['road_name'], row['direction']].append((at.astimezone(UTC), speed))
-                        except (ValueError, KeyError, TypeError):
-                            continue
-                for seq in data.values():
-                    seq.sort(key=lambda p: p[0])
-                self.index, self.signature = data, signature
-            return reversed(self.index.get((road['name'], road['direction']), ()))
 
     def _predict(self, rid, name, direction, records):
         road = self.driver.road_by_id[rid]
@@ -91,14 +60,10 @@ class Display:
                 (road['road_id'], now.isoformat(timespec='microseconds')))
             records = latest_window(((datetime.fromisoformat(t), v) for t, v in cursor),
                                     meta['window'], now)
-        source = 'sqlite'
-        if not records:
-            source = 'archive'
-            records = latest_window(self.archive_rows(road), meta['window'], now)
         if not records:
             return None
         prediction = self.predict(road['road_id'], road['name'], road['direction'], records)
         if not prediction:
             return None
-        return source, records, prediction
+        return 'sqlite', records, prediction
 
