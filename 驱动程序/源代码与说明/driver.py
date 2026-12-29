@@ -54,6 +54,12 @@ class Driver:
         self.frontend = resource('frontend','前端/dist')
         if not self.database.is_file(): raise FileNotFoundError('数据库不存在，不会创建空库')
         active = json.loads((self.models/'active.json').read_text(encoding='utf-8'))
+        # Git 分发只含指针时，优先尊重显式配置；本机重建的模型不覆盖发布指针。
+        local_models = self.root/'驱动程序/运行数据/models'
+        if ('models' not in self.config and not (self.models/'runs'/active['run_id']/'registry.json').is_file()
+                and (local_models/'active.json').is_file()):
+            self.models = local_models
+            active = json.loads((self.models/'active.json').read_text(encoding='utf-8'))
         self.registry = json.loads((self.models/'runs'/active['run_id']/'registry.json').read_text(encoding='utf-8'))
         self.model_by_pair = {(m['road_name'],m['direction']):m for m in self.registry['roads']}
         preferences = map_settings.with_name('segment_preferences.json')

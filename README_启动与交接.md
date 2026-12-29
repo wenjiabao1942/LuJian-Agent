@@ -1,66 +1,80 @@
-# 路见 · 闵行出行助手｜启动与交接
+# 路见 · 道路交通 Agent 启动与交接
 
-## 1. 在 Windows 上打开路见
+## 从 Yang 分支启动
 
-**日常启动**　双击 `驱动程序/启动系统.cmd`，等窗口显示“驱动已启动”，再用浏览器打开 [路见本地页面](http://127.0.0.1:8780/)。使用期间保持窗口打开，结束时在窗口内按 Ctrl+C。
+仓库根目录包含前端源码和成品、预测和采集程序、配置示例与测试。请向项目负责人单独获取 SQLite 备份和模型压缩包。个人密钥由每位使用者在本机填写。已有采集服务的电脑请先备份，避免用旧数据库覆盖新记录。
 
-**第一次在新电脑上运行**，先完成以下准备。
+以下步骤适用于 Windows 上的新目录。后续命令均从项目根目录运行。
 
-1. 解压整个交付包。将 `前端`、`后端`、`驱动程序`、`agent设置`、`traffic_training_data` 放在同一级目录。确认包内包含 `前端/dist`、`后端/SQL数据库/traffic.sqlite3` 和 `后端/交通预测程序/交通预测程序/models` 下的当前模型文件。
-2. 安装 Python 3.12（建议 64 位，勾选加入 PATH）。联网双击 `驱动程序/安装驱动依赖.cmd`，在新电脑上创建环境。
-3. 要使用问答，在 `agent设置` 内新建 `api key deepseek.txt`，只粘贴使用者自己的一个 DeepSeek API Key，保存为 UTF-8。问答使用该账户的额度。交付时请排除个人密钥文件。
-4. 按上方“日常启动”打开页面。在左侧输入“东川路未来半小时会堵吗？”并发送，核对回答、地图高亮和预测曲线是否对应同一路段。
+```powershell
+git clone --branch Yang --single-branch https://github.com/wenjiabao1942/-agent.git TrafficAgent
+Set-Location .\TrafficAgent
+```
 
-如启动窗口提示前端未构建或版本不一致，安装 Node.js 后在 `前端` 目录依次执行 `npm ci`、`npm run build`，再启动系统。
+### 1. 恢复数据库和模型
 
-## 2. 待完成｜接入实时交通 API
+1. 使用通过 SQLite 备份接口生成的一致性备份，复制到 `后端\SQL数据库\traffic.sqlite3`。先确认目标不存在。如果需要从正在采集的机器导出，可在该机器的项目根目录运行下面的命令，备份会放在项目目录外。
+2. 将另行提供的 `交通预测模型-20261225T164453614501Z.zip` 解压到临时目录。压缩包内已有 `models` 文件夹。把里面的 `runs\20261225T164453614501Z` 整个目录复制到 `后端\交通预测程序\交通预测程序\models\runs\` 下，缺少 `runs` 时先创建。避免重复嵌套 `models\models`。
+3. 仓库里的 `models\active.json` 指向同一版本。该版本目录应包含 `registry.json` 和 103 个 `.ubj` 文件。若要运行完整的发布一致性检查，还需要将同一版本目录复制到 `后端\模型运行日志\artifacts\runs\` 下。日常运行只需要预测程序目录中的一份。
 
-现有系统已提供本地写入接口、预测和页面展示。待实现的是从交通数据供应商定时取数并写入本地数据库。**页面有曲线也可能是历史数据自动补位**，验收时要核对实际采集时间。
+在已有服务的电脑导出数据库时，以下命令只读取源库。请通过私下渠道交接导出的文件。
 
-### 可直接交给接手 Agent 的任务
+```powershell
+.\驱动程序\.venv\Scripts\python.exe -c "import sqlite3, pathlib, uuid; source=pathlib.Path('后端/SQL数据库/traffic.sqlite3').resolve(); dst=source.parents[3]/('traffic-'+uuid.uuid4().hex+'.sqlite3'); a=sqlite3.connect(source.as_uri()+'?mode=ro',uri=True); b=sqlite3.connect(dst); a.backup(b); b.close(); a.close(); print(dst)"
+```
 
-请在项目根目录工作，完成以下步骤并交付采集代码、启动脚本、无密钥的配置示例及联调结果。
+### 2. 安装运行依赖
 
-1. **确认数据源。** 阅读 `后端/SQL数据库/README.md` 的“采集程序写入”和“写入令牌与服务启动”，核对同目录的 `api_server.py`、`traffic_db.py`。查找供应商接口文档、鉴权方式、查询范围和真实响应样例。缺少必要资料时向项目负责人索取，密钥由使用者在本机配置。
-2. **启动本地写入服务。** 在项目根目录打开 PowerShell。先通过本机环境变量配置随机写入令牌 `TRAFFIC_WRITE_TOKEN`，供写入服务和采集器共用。供应商密钥与 DeepSeek 密钥分别配置。执行以下命令，保持窗口运行。
+使用仓库自带的 `前端/dist` 即可，无需 Node.js。安装 64 位 Python 3.12，确保已加入 PATH。双击 `驱动程序\安装驱动依赖.cmd`，再运行以下命令。
 
-   ```powershell
-   .\驱动程序\.venv\Scripts\python.exe -B .\后端\SQL数据库\api_server.py --port 8765
-   ```
+```powershell
+.\驱动程序\.venv\Scripts\python.exe -c "import xgboost; print(xgboost.__version__)"
+```
 
-   访问 [写入服务健康检查](http://127.0.0.1:8765/api/health)。另按第一节启动 8780 页面服务。
+如果提示缺少 `vcomp140.dll`，请检查 Windows 上的 Microsoft Visual C++ x64 运行库，再重新测试 XGBoost 导入。
 
-3. **编写采集器。** 每 5 分钟采集一批，向 `POST http://127.0.0.1:8765/api/ingest` 提交 JSON。请求头使用 `Content-Type: application/json` 和 `Authorization: Bearer <TRAFFIC_WRITE_TOKEN 的实际值>`。下例为格式示意，仅用于临时测试库。
+### 3. 选择运行方式
 
-   ```json
-   {
-     "snapshot": {
-       "query_time": "2026-12-08T21:07:13+08:00",
-       "region": "sjtu_minhang",
-       "response": {
-         "status": "1",
-         "trafficinfo": {
-           "roads": [
-             {"name": "东川路", "direction": "从星乐路到汇江路", "speed": 40, "status": "1", "lcodes": "示例编码", "polyline": "121.40,31.02;121.41,31.02"}
-           ]
-         }
-       }
-     }
-   }
-   ```
+| 目的 | 配置与启动 |
+| --- | --- |
+| 查看已入库的路况和预测 | 双击 `驱动程序\启动系统.cmd`。无需高德 Key。 |
+| 单次采集调试 | 在 `后端\SQL数据库` 复制 `.env.example` 为 `.env.local`，填写一个高德 Web 服务 Key。在项目根目录运行 `.\驱动程序\启动实时采集.cmd --once`。 |
+| 每 5 分钟自动采集并更新预测 | 填好三个不同的 `AMAP_KEY_1`、`AMAP_KEY_2`、`AMAP_KEY_3`，双击 `驱动程序\启动实时采集.cmd`。 |
 
-4. **对齐字段。** 使用带时区的真实采集时间，速度统一为 km/h，缺失时省略 `speed`。保留来源的道路编码、方向、坐标串及坐标系信息。数据库用 `region + name + direction + lcodes + polyline` 识别区段，模型按道路名和方向匹配。先核对现有区段，避免同一路段重复登记。超时重试时复用原快照，接口默认按内容去重。
-5. **验收。** 先用临时数据库测试，再备份业务库并联调。检查写入结果中 `status=imported`、`api_status=1`、`roads>0`，重复提交同一快照应返回 `skipped`。从 `GET http://127.0.0.1:8780/api/roads` 找到有模型的区段 ID 和 `window_steps`。积累足够的五分钟观测后，查询 `GET /api/roads/{id}?mode=auto`（8780 端口），确认 `mode=live`、`observed_at` 对应本批采集时间、`forecast` 有 6 个点。再验证断流后自动使用历史窗口、恢复后切回实时。记录实际通过的步骤和仍缺的外部条件。
+运行时只选一个入口，保留终端窗口，按 Ctrl+C 停止。联合启动器会自动生成本次进程使用的 `TRAFFIC_WRITE_TOKEN`，通常可以留空。需要修改本地快照保存位置时，可设置 `TRAFFIC_OUTPUT_DIR`。详见[采集与数据库接口](后端/SQL数据库/README.md#实时采集启动)。
 
-## 3. 待完成｜调整 Agent 的回答风格
+使用问答时，在 `agent设置` 文件夹内新建 `api key deepseek.txt`，以 UTF-8 保存个人 DeepSeek Key。未配置时仍可查看地图与预测。密钥、原始快照、日志、数据库、备份和模型权重均留在本机。
 
-**先改 `agent设置/traffic_agent_instruction.py`。** 当前提示词直接写在 Python 的 `SYSTEM_INSTRUCTION` 中。搜索“十、回答方式”，在这里调整语气、篇幅、结论顺序和示例。当前程序不会自动加载单独的 Markdown 提示词。
+### 4. 检查实际运行状态
 
-建议先试用这条回答规则：
+- 打开 [路见主页](http://127.0.0.1:8780/) 和 [网页服务状态](http://127.0.0.1:8780/api/health)。问答未配置时 `agent_ready` 为 `false`。
+- 实时采集模式下检查 [数据库状态](http://127.0.0.1:8765/api/health)，对比两轮的快照数和观测数。
+- 从 [道路列表](http://127.0.0.1:8780/api/roads) 选择有模型的区段，查看 `/api/roads/{id}?mode=live` 的 `observed_at` 和 `forecast`。满足模型输入窗口时会生成未来 5 至 30 分钟的六个预测点。自动模式可能显示历史窗口，核对实际采集时间后再判断实时性。
 
-> 用户询问未来拥堵时，第一句说明具体路段、方向及未来 30 分钟的拥堵判断。第二句给出关键时间和速度变化。使用历史数据时交代参考日期。证据不足时说明缺少什么，避免猜测原因。
+## 开发与验证
 
-如修改后仍有固定话术，检查 `驱动程序/源代码与说明/agent_service.py` 中的 `OUTPUT_RULES`、`turn()` 和 `check_answer()`。它们负责追加回答要求、调用工具和校验或改写回答。保留 `OUTPUT_SCHEMA` 约定的结构、区段编号和证据字段，供地图与曲线联动。`agent设置/agent_config.json` 管理模型、开关及密钥路径。
+仅在修改网页源码或启动提示构建指纹不匹配时安装 Node.js，并重新构建网页。
 
-修改后重启 `启动系统.cmd`，进入“新对话”，连续问“虹梅南路会堵吗？”和“东川路呢？”，检查回答格式以及地图、曲线是否一起切换。
+```powershell
+Push-Location .\前端
+npm.cmd ci
+npm.cmd run build
+Pop-Location
+```
 
+第一条命令使用临时库，安装依赖后即可测试采集逻辑。第二条命令包含问答集成测试，需要先按第 1 节恢复数据库和预测权重。建议使用隔离的数据库副本。两组测试均不需要调用外部 API。
+
+```powershell
+.\驱动程序\.venv\Scripts\python.exe -B -m unittest discover -s .\后端\SQL数据库 -p test_collector.py
+.\驱动程序\.venv\Scripts\python.exe -B -m unittest discover -s .\驱动程序\tests
+```
+
+如需在没有发布权重时重建本地模型，可在项目根目录运行以下命令。重建结果有独立版本号。驱动仅在默认发布版本缺少注册表且未指定其他模型路径时使用本地模型。
+
+```powershell
+Push-Location .\后端\模型运行日志
+..\..\驱动程序\.venv\Scripts\python.exe -B -m traffic_predictor train --csv ..\..\traffic_training_data\traffic_observations.csv --artifacts ..\..\驱动程序\运行数据\models --threads 2
+Pop-Location
+```
+
+修改问答时先查看 `agent设置/traffic_agent_instruction.py`，再检查 `驱动程序/源代码与说明/agent_service.py` 的输出规则和校验。保留结构化输出中的区段编号与证据字段，便于地图和曲线联动。

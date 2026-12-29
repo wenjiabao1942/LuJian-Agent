@@ -23,6 +23,7 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--ui',action='store_true');parser.add_argument('--models',action='store_true');args=parser.parse_args()
     driver=ROOT/'驱动程序';py=python_in(driver)
     if not py.is_file():parser.error('请先运行驱动程序/安装驱动依赖.cmd')
+    run([py,'-B','-m','unittest','-v','test_collector'],ROOT/'后端/SQL数据库')
     run([py,'-B','-m','unittest','discover','-s','tests','-v'],driver)
     run([py,'-B','publish_runtime.py'],ROOT/'后端/模型运行日志')
     run(npm('test'),ROOT/'前端');run(npm('run','build'),ROOT/'前端')

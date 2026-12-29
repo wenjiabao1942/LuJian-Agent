@@ -1,0 +1,11 @@
+# 构建清单按照源文件字节计算，固定 Windows 交付版本的换行格式。
+/src/** text=auto eol=crlf
+/public/** text=auto eol=crlf
+/scripts/build-manifest.mjs text eol=crlf
+/index.html text eol=crlf
+/package*.json text eol=crlf
+/tsconfig.json text eol=crlf
+/vite.config.ts text eol=crlf
+*.webp binary
+# 保留已构建产物的原始字节。
+/dist/** -text -diff

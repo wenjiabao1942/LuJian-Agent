@@ -29,3 +29,22 @@ Thumbs.db
 .env
 .env.local
 agent设置/api key deepseek.txt
+
+# 个人配置、导出文件和本地归档
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.bak
+*.zip
+*.7z
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.ubj
+.pending-agent/
+.pending-sql/
+data-????????/
