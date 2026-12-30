@@ -87,12 +87,12 @@ export default function ConnectedPlot(props: PlotProps) {
   const [overview, setOverview] = useState(false);
   const hasForecast = props.detail.forecast.length > 0;
   return <section className="forecast-panel" aria-label="速度趋势">
-    <div className="forecast-title"><strong>{!hasForecast ? '采集速度' : overview ? '采集与预测' : '30 分钟预测'}</strong>
+    <div className="forecast-title"><strong>{!hasForecast ? '采集速度' : overview ? '采集与预测' : '本方向 30 分钟预测'}</strong>
       {hasForecast && <button type="button" onClick={() => setOverview(!overview)}>{overview ? '放大预测' : '对照采集'}</button>}
     </div>
     {hasForecast && !overview ? <ForecastCurve {...props}/> : <>
       <Overview detail={props.detail} step={props.step}/>
-      <p className="connected-note">灰线为采集速度{hasForecast && '，蓝色虚线为模型预测'}。缺失时段留空。</p>
+      <p className="connected-note">灰线为同向平均速度{hasForecast && '，蓝色虚线为模型预测'}。缺失时段留空。</p>
     </>}
   </section>;
 }

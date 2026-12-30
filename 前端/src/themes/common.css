@@ -206,7 +206,7 @@
   line-height: 1.6;
   margin: 8px 0 0;
 }
-.connected-data .connected-composer {
+:is(.connected-data,.lj-dialog) .connected-composer {
   align-self: center;
   width: calc(100% - clamp(26px,8cqw,60px));
   max-width: none;
@@ -223,7 +223,7 @@
   width: calc(100% - clamp(34px,10cqw,80px));
   margin: clamp(12px,2.5cqh,22px) 0 clamp(16px,4.6cqh,46px);
 }
-.connected-data .connected-composer textarea {
+:is(.connected-data,.lj-dialog) .connected-composer textarea {
   display: block;
   height: clamp(45px,8cqh,72px);
   min-height: 0;
@@ -236,7 +236,7 @@
 }
 .connected-composer .connected-chat-actions { margin-top: 3px; gap: 8px; }
 .connected-chat-actions span { color: var(--muted-ink); font-size: 11px; text-align: center; }
-.connected-data .connected-chat-actions button {
+:is(.connected-data,.lj-dialog) .connected-chat-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -255,7 +255,7 @@
   height: 12px;
   background: linear-gradient(currentColor,currentColor) center/100% 1.6px no-repeat,linear-gradient(currentColor,currentColor) center/1.6px 100% no-repeat;
 }
-.connected-data .connected-chat-actions button[type=submit] {
+:is(.connected-data,.lj-dialog) .connected-chat-actions button[type=submit] {
   background: var(--action);
   border-color: transparent;
   color: var(--on-action);
@@ -494,19 +494,19 @@
 .workspace>:is(.connected-error,.connected-warning) { margin-bottom: 8px; flex-shrink: 0; }
 @container panel (height < 515px) {
   .connected-data .chat-panel-header { height: 40px; }
-  .connected-data .connected-composer,
+  :is(.connected-data,.lj-dialog) .connected-composer,
   .connected-data.is-welcome>.connected-composer {
     margin: 9px 0 14px;
     padding: 9px 12px;
   }
-  .connected-data .connected-composer textarea { height: 37px; font-size: 13px; }
-  .connected-data .connected-chat-actions button { min-height: 30px; font-size: 12px; }
+  :is(.connected-data,.lj-dialog) .connected-composer textarea { height: 37px; font-size: 13px; }
+  :is(.connected-data,.lj-dialog) .connected-chat-actions button { min-height: 30px; font-size: 12px; }
 }
 @container panel (width < 425px) {
   .connected-steps { gap: 2px; }
   .connected-steps button { font-size: 11px; letter-spacing: -.4px; }
   .connected-chat-actions span { font-size: 10px; }
-  .connected-data .connected-chat-actions button { padding: 0 10px; }
+  :is(.connected-data,.lj-dialog) .connected-chat-actions button { padding: 0 10px; }
   .connected-forecast-values strong { font-size: 12px; }
 }
 @media (max-height:840px) and (min-width:801px) {

@@ -1,1 +1,1 @@
-jsonschema==4.25.1
+-r ../../驱动程序/源代码与说明/requirements.txt

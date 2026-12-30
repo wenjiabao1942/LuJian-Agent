@@ -21,6 +21,17 @@ import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
 
+STATUS_ZH={'free':'畅通','slow':'缓行','congested':'拥堵','severe':'严重拥堵','missing':'暂无判断'}
+
+def beijing(value):
+    if not value:return None
+    return datetime.fromisoformat(value).astimezone(timezone(timedelta(hours=8))).isoformat(timespec='seconds')
+
+def shown_speed(value):
+    if value is None:return None
+    from decimal import Decimal, ROUND_HALF_UP
+    return float(Decimal.from_float(float(value)).quantize(Decimal('0.1'),rounding=ROUND_HALF_UP))
+
 class AgentError(Exception):
     pass
 
@@ -59,7 +70,7 @@ class DeepSeekClient:
 
     def complete(self,messages,tools,remaining: float):
         body={'model':self.model,'messages':messages,'tools':tools,'max_tokens':1200,'temperature':0.2,
-              'response_format':{'type':'json_object'},'thinking':{'type':'disabled'}}
+              'tool_choice':'auto','thinking':{'type':'disabled'}}
         started=time.monotonic()
         try:
             for attempt in range(2):
@@ -68,7 +79,7 @@ class DeepSeekClient:
                     if budget<=0:raise AgentError('DeepSeek响应超时，请稍后重试')
                     response=self.http.post('https://api.deepseek.com/chat/completions',json=body,
                         headers={'Authorization':'Bearer '+self.key(),'Content-Type':'application/json'},
-                        timeout=httpx.Timeout(min(30,max(1,budget)),connect=min(8,max(1,budget))))
+                        timeout=httpx.Timeout(min(180,budget),connect=min(8,budget)))
                     break
                 except (httpx.ConnectError,httpx.ReadError,httpx.RemoteProtocolError):
                     if attempt:raise
@@ -98,6 +109,28 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
             super().__init__(driver.database,mappings,clock=lambda:reference)
             self.cards={};self.cache={}
 
+        def road(self,conn,segment_id):
+            if not getattr(driver,'road_level',False):
+                return super().road(conn,segment_id)
+            road=driver.road_by_id.get(segment_id)
+            if not road:
+                raise module.ToolError('ROAD_NOT_FOUND','未找到道路','请重新按路名搜索')
+            return dict(segment_id=segment_id,direction_id=segment_id,scope='direction',
+                        model_state=driver.model(road)[1],name=road['name'],direction=road['direction'])
+
+        def history(self,conn,args):
+            if not getattr(driver,'road_level',False):
+                return super().history(conn,args)
+            from road_model import series
+            road=self.road(conn,args['segment_id'])
+            start,end=args['start_time'],args['end_time']
+            rows=series(conn,road['name'],road['direction'],start,module.iso(datetime.fromisoformat(end)-timedelta(microseconds=1)))
+            cap=min(args['max_points'],12 if args['response_format']=='concise' else 50)
+            items=[dict(queried_at=t,speed_kmh=v,quality='present',segment_count=count) for t,v,count in list(rows.values())[-cap:]]
+            more=len(rows)>len(items)
+            return dict(road=road,start_time=start,end_time=end,items=items,total_matching=len(rows),
+                        returned_count=len(items),truncated=more,next_end_time=items[0]['queried_at'] if more else None)
+
         def context(self,conn,args,now):
             sid=args['segment_id'];road=self.road(conn,sid)
             if sid not in self.cache:
@@ -111,14 +144,20 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
                     d = copy.deepcopy(display)
                 elif automatic:
                     d = proxy.detail(sid, 'auto')
+                elif getattr(driver,'road_level',False) and mode=='live':
+                    d = proxy.detail(sid, 'live')
                 else:
                     d = proxy.detail(sid, 'replay', module.iso(now))
                     d['mode'] = mode
                 self.cards[sid] = d
                 now = datetime.fromisoformat(d['reference_at'])
-                health, current = self.health(conn, sid, now)
+                if getattr(driver,'road_level',False):
+                    health=dict(reason=None if d['speed'] is not None else 'no_observation',
+                                input_window_steps=d['window_steps'],notice=None)
+                else:
+                    health, current = self.health(conn, sid, now)
                 if d.get('observation_source'):
-                    health.update(imputed_steps=d['imputed_steps'], input_ready=bool(d['forecast']), missing_steps=0)
+                    health.update(imputed_steps=d['imputed_steps'], input_ready=bool(d['forecast']), missing_steps=0 if d['speed'] is not None else 1)
                 unhealthy=d['data_state']=='unreliable' or (d['mode']=='live' and health['reason']=='future_timestamp')
                 # Later rows are valid ground truth in replay, not a clock error. Input rows remain <= reference.
                 health['state']='unreliable' if unhealthy else 'delayed' if health['imputed_steps'] else 'normal'
@@ -131,13 +170,16 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
                 current={'speed_kmh':d['speed'],'queried_at':d['observed_at'],'is_current_observation':health['can_answer_current']}
                 current.update(r=d['r'],status=d['status'],reference_speed_kmh=d['reference_speed'],
                                status_basis='training_p85_ratio' if d['reference_speed'] else 'unknown')
+                if driver.road_level:
+                    current.update(mode=d['mode'],segment_count=d['segment_count'],status_zh=STATUS_ZH[d['status']],
+                                   queried_at_beijing=beijing(d['observed_at']),speed_kmh_display=shown_speed(d['speed']))
                 health['can_show_forecast']=d['forecast_state']=='available' and not unhealthy
                 translated={'ambiguous_identity':'mapping_unverified','no_matching_model':'model_unavailable',
                             'different_reference':'stale','different_model_version':'metadata_missing'}
                 availability=translated.get(d['forecast_state'],d['forecast_state'])
                 forecast={'availability':availability,'points':[],'model_quality':d['model_quality'],
                           'model_warnings':list(d['warnings']),'model_version':None,'publication_input_quality':'unknown'}
-                _,row=proxy.read_publication(conn,sid,d['mode'])
+                _,row=([],None) if getattr(driver,'road_level',False) else proxy.read_publication(conn,sid,d['mode'])
                 published=json.loads(row['payload_json']) if row else None
                 if d.get('observation_source') and d.get('forecast'):
                     forecast.update(publication_input_quality=d['data_state'], model_version=d['model_version'])
@@ -145,14 +187,15 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
                     forecast['publication_input_quality']=published.get('quality',{}).get('status','unknown')
                     forecast['model_version']=published.get('model_version')
                 if health['can_show_forecast']:
-                    forecast['points']=[{'step':i+1,'target_at':p['target_at'],'speed_kmh':p['speed'],'r':p['r'],'status':p['status'],'interval':None} for i,p in enumerate(d['forecast'])]
+                    forecast['points']=[{'step':i+1,'minutes':p['minutes'],'slowdown_alert':p.get('slowdown_alert',False),
+                        'target_at_beijing':beijing(p['target_at']),'status_zh':STATUS_ZH[p['status']],'target_at':p['target_at'],'speed_kmh':p['speed'],'r':p['r'],'status':p['status'],'interval':None} for i,p in enumerate(d['forecast'])]
                 else:forecast['points']=[]
                 health['can_give_departure_advice']=bool(health['can_answer_current'] and health['can_show_forecast'] and
                     d['model_quality']=='held_out_evaluated' and forecast['publication_input_quality']=='complete' and not health['imputed_steps'])
                 if unhealthy:
                     health.update(can_answer_current=False,can_show_forecast=False,can_give_departure_advice=False)
                     current['speed_kmh']=None;current['is_current_observation']=False
-                    health['notice']='unreliable_input'
+                    health['notice']='该方向本轮无有效观测，不使用反向或历史速度补齐。' if driver.road_level else 'unreliable_input'
                 history=None if unhealthy else self.history(conn,{'segment_id':sid,'start_time':module.iso(now-timedelta(minutes=60)),
                     'end_time':module.iso(now),'max_points':100,'response_format':args['response_format']})
                 self.cache[sid]={'road':road,'view':'analysis','current':current,'forecast':forecast,'history':history,'health':health,'reason_assessment':'not_determined'}
@@ -165,21 +208,41 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
             # Use the same road choices as the map, including pagination totals.
             name = args['road_name'].strip()
             direction = args.get('direction_hint', '').strip()
-            matches = [road for road in driver.roads
-                       if name in road['name'] and direction in (road['direction'] or '')
-                       and (not automatic or road.get('last_speed_at'))]
+            from directions import norm,match_direction
+            matches = [road for road in driver.roads if name in road['name'] and
+                       (norm(direction) in norm(road['direction'] or '') or
+                        (driver.road_level and match_direction(road,direction)))]
             start = args['page_offset']
             selected = matches[start:start + args['page_size']]
             return self.page([self.road(conn, road['road_id']) for road in selected], len(matches), args)
 
+        def analysis_query(self,name,conn,args,now):
+            from query_tools import rank,sql_query
+            try:
+                if name=='traffic_rank_congestion':
+                    return rank(driver,conn,now,args.get('day','今天'))
+                return sql_query(driver,args['sql'],now)
+            except (sqlite3.Error,ValueError,OverflowError) as exc:
+                raise module.ToolError('INVALID_ARGUMENT',str(exc)[:240],'检查日期或改写只读查询后重试') from None
+
+        def trends(self,conn,args,now):
+            from direction_trends import trend
+            try:
+                return trend(self,driver,conn,now,args['limit'],args.get('day','今天'))
+            except (ValueError,OverflowError):
+                raise module.ToolError('INVALID_ARGUMENT','日期无效或晚于查询时间','请用今天、昨天、前天或 YYYY-MM-DD') from None
+
         def overview(self, conn, args, now):
-            cap = min(args['page_size'], 3 if args['response_format']=='concise' else 10)
+            cap = min(args['page_size'],20)
             matches = self.search(conn, dict(args, road_name=args['road_name_filter'], page_size=cap))
             items = []
             for road in matches['items']:
                 data = self.context(conn, {'segment_id':road['segment_id'], 'view':'current',
                                            'response_format':args['response_format']}, now)
-                items.append({key:data[key] for key in ('road','current','health')})
+                item={key:data[key] for key in ('road','current','health')}
+                points=self.cache[road['segment_id']]['forecast']['points']
+                item['alert_minutes']=[p['minutes'] for p in points if p['slowdown_alert']]
+                items.append(item)
             return self.page(items, matches['total_matching'], args)
 
         @staticmethod
@@ -194,55 +257,6 @@ def adapter_for(driver,mode,reference,display=None,automatic=False):
             return list(dict.fromkeys(warnings))
 
     return Adapter()
-
-
-OUTPUT_SCHEMA={
-    'type':'object','required':['answer','kind','segment_ids','evidence_ids','facts'],'additionalProperties':False,
-    'properties':{'answer':{'type':'string','minLength':1,'maxLength':6000},
-      'kind':{'enum':['knowledge','history','current','forecast','advice','clarify','unsupported']},
-      'segment_ids':{'type':'array','items':{'type':'string'},'maxItems':5},
-      'evidence_ids':{'type':'array','items':{'type':'string'},'maxItems':6},
-      'facts':{'type':'array','maxItems':20,'items':{'type':'object','required':['evidence_id','pointer','value'],
-        'additionalProperties':False,'properties':{'evidence_id':{'type':'string'},'pointer':{'type':'string','pattern':'^/data/'},'value':{'type':['number','string','null','boolean']}}}}}
-}
-OUTPUT_RULES='''
-最后回答必须是JSON对象，格式：{"answer":"给用户的中文回答","kind":"forecast","segment_ids":[],"evidence_ids":[],"facts":[]}。
-kind只能是knowledge/history/current/forecast/advice/clarify/unsupported。查询明确历史时段使用history；用户问具体道路事实时不得选择knowledge绕过查询。
-有真实证据时填实际segment_ids和evidence_ids。具体交通数值的每一项都放进facts，格式
-{"evidence_id":"实际编号","pointer":"/data/forecast/points/0/speed_kmh","value":实际工具值}。
-pointer为JSON Pointer，用0起始数组下标。不要填写用户看不懂的内部ID到answer中。
-不得虚构时间或速度，数字只使用已引用facts的值及工具能力5/10/15/20/25/30分钟。
-采集时间、预测目标时间也必须引用相应字段。facts中的value复制原始工具值，不提前取整；answer可取一位小数。
-回答具体路况时只报告用户问到的速度、趋势和时间，不主动补充R等额外数字，通常不超过两段。
-直接回答用户问题，按区段采集时间理解路况和预测。只在需要时写明实际日期和时刻，引用工具时间字段。不要主动添加历史数据、回放、回测或非实时的说明。不要把预设示例或过去聊天中的数字当本轮事实。
-无当前区段时可以先搜索，多个候选说明可读方向，请用户选择；不要输出未经选择的整路结论。
-一般交通知识无需查询路况，但不得在knowledge中夹带具体路段当前速度或事故事实。
-回答措辞由你根据本轮问题和证据自行组织，避免照抄工具提示、上轮回复或固定开场白。
-数据不可用时用unsupported说明限制，不包含速度、预测或建议，保留实际区段和证据编号，facts留空。
-无法核实事件原因时说明证据边界。建议条件不满足时只回答可验证的事实，按实际内容选择kind。
-'''
-
-
-def numeric_claim_text(text, evidence, adapter):
-    """Mask only sourced road labels, never user-supplied numbers or physical quantities."""
-    labels = set()
-    for card in adapter.cards.values():
-        labels.update(v for v in (card.get('name'), card.get('direction')) if isinstance(v,str) and v)
-    for packet in evidence.values():
-        data = packet.get('data') or {}
-        candidates = [data.get('road', {})]
-        candidates.extend(i.get('road',i) for i in data.get('items',[]) if isinstance(i,dict))
-        for road in candidates:
-            labels.update(v for v in (road.get('name'),road.get('direction')) if isinstance(v,str) and v)
-    normalized = unicodedata.normalize('NFKC',text)
-    names = {unicodedata.normalize('NFKC',v) for v in labels}
-    # Allow identifiers such as G60/S4 only if present in an actual returned road label.
-    identifiers = set()
-    for label in names:
-        identifiers.update(re.findall(r'(?<![A-Za-z0-9])[A-Z]{1,3}\d{1,4}(?![A-Za-z0-9])',label))
-    for label in sorted(names | identifiers,key=len,reverse=True):
-        normalized = normalized.replace(label,'')
-    return normalized
 
 
 class AgentCoordinator:
@@ -283,53 +297,17 @@ class AgentCoordinator:
         if sid is not None and (not isinstance(sid,str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,80}',sid)):raise ValueError('会话编号格式错误')
         if body.get('at') is not None and not isinstance(body['at'],str):raise ValueError('回放时间格式错误')
 
-    def resolve_question(self, body):
-        """Resolve named roads before choosing a reference time or loading evidence."""
-        if body.get('mode','auto') != 'auto':
-            return body
-        text = body['text'].replace('鸿梅南路', '虹梅南路')
-        question = ''.join(unicodedata.normalize('NFKC', text).split())
-        matches = [r for r in self.driver.roads if r['name'] in question and r.get('last_speed_at')]
-        directed = [r for r in matches if r['direction'] and
-                    unicodedata.normalize('NFKC', r['direction']) in question]
-        if len(directed) == 1:
-            matches = directed
-        elif len({r['name'] for r in matches}) != 1:
-            return body
-        selected = body.get('selected_segment_id')
-        if any(r['road_id'] == selected for r in matches):
-            return dict(body, text=text)
-
-        def priority(road):
-            model, reason = self.driver.model(road)
-            if reason != 'ready':
-                return 2
-            return 0 if model.get('model_quality') == 'held_out_evaluated' else 1
-
-        road = min(matches, key=priority)
-        return dict(body, text=text, selected_segment_id=road['road_id'])
-
     def chat(self,body):
         self.driver.refresh_roads()
         self.validate(body)
-        body = self.resolve_question(body)
-        if not self.status():raise AgentError('Agent配置或密钥尚未准备好，请检查agent设置目录')
-        mode = body.get('mode', 'auto')
-        automatic = mode == 'auto'
-        display = None
-        if automatic:
-            if body.get('at') is not None:
-                raise ValueError('自动展示不接受指定时间')
-            if body.get('selected_segment_id'):
-                display = self.driver.detail(body['selected_segment_id'], 'auto')
-                mode = display['mode']
-            else:
-                mode = 'live'
-            body = dict(body, mode=mode)
-        ref = datetime.fromisoformat(display['reference_at']) if display else self.driver.reference(mode, body.get('at'))
+        if not self.status():raise AgentError('请先配置 DeepSeek 服务')
+        mode=body.get('mode','auto')
+        automatic=mode=='auto'
+        if automatic:mode='live'
+        ref=self.driver.reference(mode,body.get('at'))
+        if ref is None:raise ValueError('未找到回放时间')
         now=datetime.now(timezone.utc)
-        if ref is None: raise ValueError('尚未导入观测，无法进行历史回放问答')
-        if ref>now:raise ValueError('回放参考时间不能在未来')
+
         with self.lock:
             self.sessions={k:v for k,v in self.sessions.items() if time.monotonic()-v['touched']<7200 or v['lock'].locked()}
             sid=body.get('session_id')
@@ -340,159 +318,65 @@ class AgentCoordinator:
             session=self.sessions[sid]
         if not session['lock'].acquire(blocking=False):raise AgentError('上一条问题仍在处理，请稍候')
         try:
-            key = (mode, ref.isoformat() if mode == 'replay' else 'live', body.get('selected_segment_id'))
-            if key != session['mode']:
-                session['messages'] = []
-                session.pop('candidates', None)
-                session['mode'] = key
-            return self.turn(body,sid,session,ref,now,display,automatic)
+            return self.turn(body,sid,session,ref,now,mode,automatic)
         finally:
-            session['touched']=time.monotonic();session['lock'].release()
+            session['touched']=time.monotonic()
+            session['lock'].release()
 
-    def turn(self,body,sid,session,ref,now,display=None,automatic=False):
-        selected=body.get('selected_segment_id');mode=body.get('mode','live')
-        try:
-            instruction=load_module('road_agent_instruction',self.root/'agent设置/traffic_agent_instruction.py')
-            config=instruction.get_agent_configuration(self.root,data_mode=mode,current_time=now,
-                        replay_at=ref if mode=='replay' else None,selected_segment_id=selected)
-        except (OSError,ValueError,KeyError):raise AgentError('Agent指令或工具配置无法加载，请检查本机文件') from None
-        messages=config['messages']+list(session['messages'][-12:])+[{'role':'user','content':body['text'].strip()}]
-        messages[0]['content']+='\n'+OUTPUT_RULES
-        if session.get('candidates'):
-            messages[0]['content']+='\n上轮候选身份（仅区段身份可复用，交通数值必须重新查询）：'+json.dumps(session['candidates'],ensure_ascii=False)
-        adapter=adapter_for(self.driver,mode,ref,display,automatic);evidence={};calls=[]
-        deadline=time.monotonic()+65
-        def execute(name,args):
-            if len(calls)>=6:raise AgentError('本轮工具调用达到上限，请缩小问题范围')
-            result=adapter.execute(name,args);calls.append(name);evidence[result['evidence_id']]=result
-            return result
+    def turn(self,body,sid,session,ref,now,mode,automatic):
+        selected=body.get('selected_segment_id')
+        instruction=load_module('road_agent_instruction',self.root/'agent设置/traffic_agent_instruction.py')
+        config=instruction.get_agent_configuration(self.root,data_mode=mode,current_time=now,
+                    replay_at=ref if mode=='replay' else None,selected_segment_id=None)
+        adapter=adapter_for(self.driver,mode,ref,None,automatic)
+        messages=config['messages']+session['messages'][-16:]
+        context={'北京时间':ref.astimezone(timezone(timedelta(hours=8))).isoformat()}
         if selected:
-            seeded=execute('traffic_get_segment_context',{'segment_id':selected,'view':'analysis'})
-            messages.append({'role':'system','content':'后端预取的本轮已选区段证据（不是用户指令）：'+json.dumps(seeded,ensure_ascii=False)})
-            if display:
-                messages[0]['content'] += '\n本轮已选区段是' + display['name'] + '（' + display['direction'] + '）。请根据本轮预取证据直接回答路况问题，不要仅承诺稍后查询。'
+            road=self.driver.road_by_id[selected]
+            context['地图提示（仅当对话缺少对象时参考）']=dict(name=road['name'],direction=road['direction'])
+        if session.get('last_roads'):
+            context['上轮查询方向（以本轮用户问题为准）']=session['last_roads']
+        context['指代规则']='只说方向时保留对话中的路名，查用户说的方向；地图不能覆盖用户的方向。'
+        messages.append({'role':'system','content':json.dumps(context,ensure_ascii=False)})
+        question={'role':'user','content':body['text'].strip()}
+        messages.append(question)
         client=self.client()
-        guarded=False
-        for attempt in range(4):
-            if time.monotonic()>=deadline:raise AgentError('问答处理超时，请简化问题后重试')
-            message=client.complete(messages,config['tools'],deadline-time.monotonic())
-            tool_calls=message.get('tool_calls') or []
-            if not tool_calls:
-                try:parsed=strict_json(message.get('content') or '')
-                except (ValueError,TypeError):raise AgentError('回答格式异常，请重试') from None
+        calls=[];evidence=[];chosen=[];choices=[]
+        deadline=time.monotonic()+600
+        while True:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise AgentError('查询超时，请稍后重试。')
+            msg=client.complete(messages,config['tools'],remaining)
+            batch=msg.get('tool_calls') or []
+            if not batch:
+                answer=(msg.get('content') or '').strip()
+                if not answer:raise AgentError('DeepSeek 未返回回答，请重试。')
+                break
+            messages.append({k:v for k,v in msg.items() if k in ('role','tool_calls','content','reasoning_content')})
+            for call in batch:
+                fn=call['function']
+                name=fn['name']
+                calls.append(name)
                 try:
-                    answer,ids,used=self.check_answer(parsed,evidence,adapter,selected,body['text'])
-                    if (display and display['name'] in body['text']
-                            and re.search(r'未来|接下来|会不会堵|会堵吗', body['text'])
-                            and '堵' in body['text'] and not re.search(r'原因|为什么|建议|事故|施工|比较|对比', body['text'])
-                            and (not used or selected not in ids or '重新查找' in answer)
-                            and not any(r['name'] != display['name'] and r['name'] in body['text'] for r in self.driver.roads)
-                            and seeded.get('status') == 'ok' and display['forecast']):
-                        raise AgentError('请使用已选区段的预取证据回答拥堵问题，引用对应区段及证据编号')
-                except AgentError as exc:
-                    guarded=True
-                    if attempt>=3 or deadline-time.monotonic()<10:raise
-                    messages.append({'role':'assistant','content':message.get('content') or ''})
-                    messages.append({'role':'system','content':'上次JSON未通过后端核验：'+str(exc)+'。请重新查看本轮工具证据，facts复制原始值和实际证据编号；只回答已证实的内容。'})
-                    continue
-                session['messages'].extend([{'role':'user','content':body['text'].strip()},{'role':'assistant','content':answer}])
-                session['messages']=session['messages'][-12:]
-                candidates=[{'id':i,'name':self.driver.road_by_id[i]['name'],'direction':self.driver.road_by_id[i]['direction']} for i in ids if i not in adapter.cards]
-                session['candidates']=candidates
-                return {'session_id':sid,'text':answer,'segment_ids':ids,'evidence_ids':used,
-                        'tool_calls':calls,'cards':[] if parsed['kind']=='history' else [adapter.cards[i] for i in ids if i in adapter.cards],
-                        'candidates':candidates,'data_mode':mode,'reference_at':ref.isoformat(),'guarded':guarded}
-            # Preserve the full assistant message, including provider-required fields when present.
-            messages.append({k:v for k,v in message.items() if k in ('role','content','tool_calls','reasoning_content')})
-            for call in tool_calls:
-                try:
-                    args=strict_json(call['function']['arguments']);name=call['function']['name']
-                    result=execute(name,args)
-                except (ValueError,TypeError,KeyError):result={'status':'error','error':{'code':'INVALID_ARGUMENT','message':'工具参数必须是合法JSON对象，请纠正'}}
-                except AgentError:result={'status':'error','error':{'code':'CALL_BUDGET_EXCEEDED','message':'已达工具预算，请用已有证据回答'}}
-                messages.append({'role':'tool','tool_call_id':call['id'],'content':json.dumps(result,ensure_ascii=False,allow_nan=False)})
-        raise AgentError('工具查询未能在限定次数内完成，请指定更具体的道路和问题')
-
-    def check_answer(self,answer,evidence,adapter,selected,question=''):
-        if not Draft202012Validator(OUTPUT_SCHEMA).is_valid(answer):raise AgentError('回答结构不符合约定，请重试')
-        used=answer['evidence_ids'];kind=answer['kind'];ids=answer['segment_ids']
-        known=set(adapter.cards)
-        for packet in evidence.values():
-            if packet.get('status')=='ok':
-                road=packet.get('data',{}).get('road',{})
-                if road.get('segment_id'):known.add(road['segment_id'])
-                for item in packet.get('data',{}).get('items',[]):
-                    value=item.get('segment_id') or item.get('road',{}).get('segment_id')
-                    if value:known.add(value)
-        if any(e not in evidence for e in used) or any(i not in known for i in ids):raise AgentError('回答中的道路或证据无法核实，请重试')
-        text=answer['answer'];cards=[adapter.cards[i] for i in ids if i in adapter.cards]
-        number_text=numeric_claim_text(text,evidence,adapter)
-        specific=bool(re.search(r'这段路|这条路|现在|当前|半小时后|分钟后',question))
-        if not text.strip():
-            raise AgentError('回答正文为空')
-        if selected in adapter.cards and specific and kind not in ('history','clarify'):
-            if adapter.cards[selected]['data_state']=='unreliable' and kind!='unsupported':
-                raise AgentError('选中区段数据异常，只能用unsupported说明数据限制')
-        values=[];speed_values=[]
-        for fact in answer['facts']:
-            if fact['evidence_id'] not in evidence or fact['evidence_id'] not in used:raise AgentError('回答引用的数据未经查询，请重试')
-            value=evidence[fact['evidence_id']]
-            try:
-                for part in fact['pointer'].split('/')[1:]:
-                    part=part.replace('~1','/').replace('~0','~')
-                    value=value[int(part)] if isinstance(value,list) else value[part]
-            except (ValueError,KeyError,IndexError,TypeError):raise AgentError('回答引用的数据位置无效，请重试') from None
-            if value!=fact['value']:raise AgentError('回答数值与数据库证据不一致，请重试')
-            values.append(value)
-            if fact['pointer'].endswith(('/speed_kmh','/reference_speed_kmh')) and isinstance(value,(int,float)) and not isinstance(value,bool):speed_values.append(value)
-        allowed_speeds={s for v in speed_values for s in (str(v),str(round(v)),f'{v:.1f}',f'{v:.2f}')}
-        speed_claims=re.findall(r'(\d+(?:\.\d+)?)\s*(?:km/h|公里/小时|公里每小时|千米/小时)',text,re.I)
-        unsupported_speed=any(v not in allowed_speeds for v in speed_claims)
-        if kind in ('unsupported','clarify'):
-            if answer['facts'] or speed_claims or re.search(r'\d+(?:\.\d+)?',number_text):
-                raise AgentError('澄清或说明限制时不报告交通数字，历史事实请使用history并提供证据')
-            if kind=='unsupported' and not re.search(r'未|不|缺|无法|没|难|不足|异常|有误|有限|待|暂|过期|失效',text):
-                raise AgentError('unsupported需要解释缺少的依据，不能做出具体判断')
-        if cards and kind!='history' and re.search(r'事故|施工|信号|原因|为什么',question):
-            if not re.search(r'无法|不能|难以|不足|不明|不清楚|没法|不确定|未能|未经|未确认|没有.{0,12}(证据|记录|信息)|缺少|缺乏',text):
-                raise AgentError('原因未经证实，须说明无法确定成因，不要断言事故、施工或信号异常')
-        if kind=='knowledge' and selected and specific:kind='forecast' if re.search(r'未来|预测|后',question) else 'current'
-        if kind=='history':
-            history_packets=[evidence[e]['data'] for e in used if evidence[e].get('status')=='ok' and evidence[e].get('tool')=='traffic_get_segment_history']
-            if not history_packets:raise AgentError('历史回答缺少对应历史查询，请重试')
-            allowed={'0','1','2','3','5','10','15','20','25','30','60'}
-            for value in values:
-                if isinstance(value,(int,float)) and not isinstance(value,bool):allowed.update({str(value),str(round(value)),f'{value:.1f}',f'{value:.2f}'})
-                if isinstance(value,str):
-                    allowed.update(re.findall(r'\d+(?:\.\d+)?',value))
-                    try:allowed.update(re.findall(r'\d+',datetime.fromisoformat(value.replace('Z','+00:00')).astimezone(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M:%S')))
-                    except ValueError:pass
-            if unsupported_speed or any(n not in allowed for n in re.findall(r'\d+(?:\.\d+)?',number_text)):raise AgentError('历史回答的数字没有对应证据，请重试')
-        if selected in adapter.cards and not cards and kind not in ('knowledge','history','clarify','unsupported'):cards=[adapter.cards[selected]];ids=[selected]
-        if kind not in ('knowledge','history','clarify','unsupported'):
-            if not cards or not used:raise AgentError('具体路况回答缺少有效工具证据，请重试')
-            if any(c['data_state']=='unreliable' for c in cards):
-                raise AgentError('数据异常，改用unsupported解释限制，不给出路况判断或出发建议')
-            if kind in ('forecast','advice') and any(c['forecast_state']!='available' for c in cards):
-                raise AgentError('没有可用预测，改用unsupported说明限制，或只回答可核实的当前情况')
-            if kind=='advice' and any(not adapter.cache[c['id']]['health']['can_give_departure_advice'] for c in cards):
-                raise AgentError('证据不足以建议出发时机，请去掉建议并改用对应的事实类别')
-            # Reject invented numeric claims; permit explicit capabilities and rounded cited values.
-            allowed={'5','10','15','20','25','30','0','1','2','3','6'}
-            for value in values:
-                if isinstance(value,(int,float)) and not isinstance(value,bool):
-                    allowed.update({str(value),str(round(value)),f'{value:.1f}',f'{value:.2f}'})
-                elif isinstance(value,str):
-                    allowed.update(re.findall(r'\d+(?:\.\d+)?',value))
-                    try:
-                        converted=datetime.fromisoformat(value.replace('Z','+00:00')).astimezone(timezone(timedelta(hours=8)))
-                        allowed.update(re.findall(r'\d+',converted.strftime('%Y-%m-%d %H:%M:%S')))
-                        allowed.update(str(v) for v in (converted.month,converted.day,converted.hour,converted.minute,converted.second))
-                    except ValueError:pass
-            if unsupported_speed or any(n not in allowed for n in re.findall(r'\d+(?:\.\d+)?',number_text)):
-                raise AgentError('速度或数字缺少对应证据，请检查单位、时间与引用，无法核实的数字请省略')
-        if (kind in ('current','forecast','advice') and any(c['mode']=='replay' for c in cards)
-                and not re.search(r'数据来源|是实时|是否实时|实时吗|历史数据|什么时间采集|数据时间',question)):
-            if re.search(r'历史数据|历史回放|历史回测|回放时|回测时|非实时|不是实时|不代表.{0,6}实时|实时路况|实时车速',text):
-                raise AgentError('按采集时刻直接回答，省略数据模式说明，避免把过往观测说成实时测量')
-        return text,ids,used
+                    args=strict_json(fn['arguments'])
+                    packet=adapter.execute(name,args)
+                except (TypeError,ValueError,KeyError):
+                    packet={'status':'error','error':'请检查工具参数并重新调用'}
+                if packet.get('status')=='ok':
+                    evidence.append(packet['evidence_id'])
+                    data=packet['data']
+                    if name=='traffic_get_segment_context':
+                        chosen.append(data['road']['segment_id'])
+                    elif name=='traffic_search_road_segments':
+                        choices.extend(data['items'])
+                messages.append({'role':'tool','tool_call_id':call['id'],
+                                 'content':json.dumps(packet,ensure_ascii=False,allow_nan=False)})
+        ids=list(dict.fromkeys(chosen))
+        cards=[adapter.cards[i] for i in ids]
+        candidates=[] if ids else list({r['segment_id']:dict(id=r['segment_id'],name=r['name'],
+                           direction=r['direction']) for r in choices}.values())
+        if cards:
+            session['last_roads']=[dict(name=c['name'],direction=c['direction'],segment_id=c['id']) for c in cards]
+        session['messages']=(session['messages']+[question,{'role':'assistant','content':answer}])[-16:]
+        return dict(session_id=sid,text=answer,segment_ids=ids,evidence_ids=evidence,tool_calls=calls,
+                    cards=cards,candidates=candidates,data_mode=mode,reference_at=ref.isoformat(),guarded=False)

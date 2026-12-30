@@ -1,4 +1,4 @@
-"""Four read-only traffic tools. No LLM calls, database writes or model execution."""
+"""Eight read-only traffic tools. Directional models run locally without LLM calls or database writes."""
 from __future__ import annotations
 
 import argparse
@@ -60,12 +60,55 @@ def resolve_resource(root: Path, value: str) -> Path:
     return (path if path.is_absolute() else root / path).resolve()
 
 
+def search_guidance(query,limit):
+    """Rank local engineering notes. Intent and final prose belong to the model."""
+    import unicodedata
+    def clean(value):
+        return unicodedata.normalize('NFKC',value).casefold().strip()
+    def terms(value):
+        out=set()
+        for word in re.findall(r'[a-z0-9]+|[\u4e00-\u9fff]+',clean(value)):
+            if word.isascii():out.add(word)
+            else:out.update(word[i:i+2] for i in range(len(word)-1))
+        return out
+    folder=BASE.parents[1]/'agent设置'/'交通工程资料库'
+    library=json.loads((folder/'资料库.json').read_text(encoding='utf8'))
+    q=clean(query)
+    wanted=terms(q)
+    docs=[]
+    for item in library['notes']:
+        topic=terms(item['topic']+' '+item['tags'])
+        details=terms(item['summary']+item['application'])
+        docs.append((item,topic,details))
+    weights={w:math.log((len(docs)+1)/(1+sum(w in a or w in b for _,a,b in docs)))+1 for w in wanted}
+    ranked=[]
+    for item,topic,details in docs:
+        score=sum(weight*(3 if w in topic else 1 if w in details else 0) for w,weight in weights.items())
+        score+=sum(5 for term in clean(item['tags']).split() if term in q)
+        if score>0:ranked.append((score,item))
+    ranked.sort(key=lambda pair:-pair[0])
+    hits=[]
+    for _,item in ranked[:limit]:
+        source=library['sources'][item['source']]
+        hits.append(dict(topic=item['topic'],source=source['title'],url=source['url'],
+                         source_summary=item['summary'],application_notes=item['application']))
+    return dict(matches=hits,topics=[] if hits else [item['topic'] for item,_,_ in docs])
+
+
+
 class TrafficTools:
     def __init__(self, database: Path, mappings: dict | None = None, clock=None):
         self.database = Path(database).resolve()
         if not self.database.is_file():
             raise FileNotFoundError('数据库不存在；不会创建空库')
         self.mappings = mappings or {}
+        self._fixed_clock=clock is not None
+        self.directional=False
+        # The driver adapter subclasses this validator. Only route top-level calls,
+        # leaving small legacy SQLite fixtures without direction metadata intact.
+        if type(self) is TrafficTools:
+            with closing(sqlite3.connect(self.database.as_uri()+'?mode=ro',uri=True)) as check:
+                self.directional=bool(check.execute("SELECT 1 FROM pragma_table_info('observations') WHERE name='angle'").fetchone())
         self.clock = clock or (lambda: datetime.now(UTC))
         self.catalog = json.loads((BASE / 'tool_catalog.json').read_text(encoding='utf-8'))['tools']
         self.schemas = {t['name']: t['input_schema'] for t in self.catalog}
@@ -74,7 +117,7 @@ class TrafficTools:
 
     def validate_input(self, name: str, arguments: dict, now: datetime) -> dict:
         if name not in self.schemas:
-            raise ToolError('TOOL_NOT_ALLOWED', '工具不在允许列表', '使用已注册的四个traffic_工具')
+            raise ToolError('TOOL_NOT_ALLOWED', '工具不在允许列表', '使用已注册的traffic_工具')
         schema = self.schemas[name]
         error = next(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(arguments), None)
         if error:
@@ -103,6 +146,22 @@ class TrafficTools:
         return args
 
     def execute(self, name: str, arguments: dict) -> dict:
+        if self.directional and name!='traffic_search_guidance':
+            # The UI, protocol bridges and CLI all call the same direction adapter.
+            root=BASE.parents[1]
+            source=str(root/'驱动程序/源代码与说明')
+            if source not in sys.path:sys.path.insert(0,source)
+            from driver import Driver
+            from agent_service import adapter_for
+            driver=Driver(root,database=self.database)
+            try:
+                if not driver.road_level:raise ValueError('请先启用分方向模型')
+                now=self.clock()
+                if now.tzinfo is None:raise ValueError('服务端时钟必须带时区')
+                mode='replay' if self._fixed_clock else 'live'
+                return adapter_for(driver,mode,now,automatic=not self._fixed_clock).execute(name,arguments)
+            finally:
+                driver.close()
         now = self.clock()
         if now.tzinfo is None:
             raise ValueError('服务端时钟必须带时区')
@@ -118,8 +177,18 @@ class TrafficTools:
                 conn.execute('PRAGMA query_only=ON')
                 conn.execute('BEGIN')
                 # This tool result is one fixed read snapshot; no transaction survives the call.
-                if name == 'traffic_search_road_segments':
+                if name=='traffic_search_guidance':
+                    data=search_guidance(args['query'],args['limit'])
+                elif name in ('traffic_query_sql','traffic_rank_congestion'):
+                    if not hasattr(self,'analysis_query'):
+                        raise ToolError('INVALID_ARGUMENT','需要项目方向数据库','请选择路见项目库')
+                    data=self.analysis_query(name,conn,args,now)
+                elif name == 'traffic_search_road_segments':
                     data = self.search(conn, args)
+                elif name == 'traffic_get_direction_trends':
+                    if not hasattr(self,'trends'):
+                        raise ToolError('INVALID_ARGUMENT','此库缺少方向元数据','提供分方向项目数据库')
+                    data=self.trends(conn,args,now)
                 elif name == 'traffic_get_network_overview':
                     data = self.overview(conn, args, now)
                 elif name == 'traffic_get_segment_history':
@@ -335,6 +404,8 @@ def main() -> None:
     if not args.app_root.is_absolute():
         parser.error('--app-root必须为绝对路径')
     root = args.app_root.resolve()
+    if (root/'后端/SQL数据库').is_dir() and args.database=='SQL数据库/traffic.sqlite3':
+        args.database='后端/SQL数据库/traffic.sqlite3'
     mapping = json.loads(resolve_resource(root,str(args.mapping)).read_text(encoding='utf-8')) if args.mapping else {}
     request = json.loads(resolve_resource(root,str(args.request)).read_text(encoding='utf-8'))
     tools = TrafficTools(resolve_resource(root,args.database), mapping)

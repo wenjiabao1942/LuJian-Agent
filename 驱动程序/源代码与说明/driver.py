@@ -50,11 +50,16 @@ class Driver:
             return (p if p.is_absolute() else self.root / p).resolve()
         self.database = database.resolve() if database else resource('database','后端/SQL数据库/traffic.sqlite3')
         self.model_package = resource('model_package','后端/交通预测程序/交通预测程序')
-        self.models = resource('models','后端/交通预测程序/交通预测程序/models')
+        road_store = '驱动程序/道路模型'
+        default_store = road_store if (self.root/road_store/'active.json').is_file() else '后端/交通预测程序/交通预测程序/models'
+        self.models = resource('models',default_store)
         self.frontend = resource('frontend','前端/dist')
         if not self.database.is_file(): raise FileNotFoundError('数据库不存在，不会创建空库')
         active = json.loads((self.models/'active.json').read_text(encoding='utf-8'))
         self.registry = json.loads((self.models/'runs'/active['run_id']/'registry.json').read_text(encoding='utf-8'))
+        self.road_level = self.registry.get("scope") == "direction"
+        if self.registry.get("scope")=="road":
+            raise ValueError("旧版全路模型未分方向，请先运行重新训练道路模型.cmd")
         self.model_by_pair = {(m['road_name'],m['direction']):m for m in self.registry['roads']}
         preferences = map_settings.with_name('segment_preferences.json')
         self.segment_preferences = json.loads(preferences.read_text(encoding='utf-8')) if preferences.is_file() else {}
@@ -83,6 +88,9 @@ class Driver:
         if conn is None:
             with self.connect() as reader:
                 return self.refresh_roads(reader)
+        if self.road_level:
+            from road_view import refresh
+            return refresh(self,conn)
         now = datetime.now(UTC)
         records = [dict(row) for row in conn.execute('''
             SELECT r.*,
@@ -273,7 +281,8 @@ class Driver:
         self.refresh_roads()
         with self.connect() as c:
             span=c.execute('SELECT MIN(queried_at),MAX(queried_at),COUNT(*) FROM observations').fetchone()
-        return {'agent_ready':self.agent.status(),'horizons':[0,5,10,15,20,25,30], 'road_count':len(self.roads),
+        return {'agent_ready':self.agent.status(),'horizons':[0,5,10,15,20,25,30], 'road_count':len({r['name'] for r in self.roads}) if self.road_level else len(self.roads),
+                'direction_count':len(self.roads),'scope':'direction' if self.road_level else 'segment',
                 'observation_count':span[2],'data_start':span[0],'data_end':span[1],
                 'replay_at':None,'model_version':self.registry['run_id'],
                 'coordinate_system':self.config.get('coordinate_system','unverified'),
@@ -370,6 +379,9 @@ class Driver:
         return base
 
     def detail(self,road_id,mode,at=None):
+        if self.road_level:
+            from road_view import detail
+            return detail(self,road_id,mode,at,status)
         if mode == 'auto':
             if at is not None: raise ValueError('自动展示不接受指定时间')
             return self.display_detail(road_id)
@@ -511,6 +523,12 @@ class App:
         return [payload]
 
 def watch(driver,stop):
+    if getattr(driver,'road_level',False):
+        # Road forecasts are computed from the newest observation on demand.
+        # Synthetic road IDs must never enter segment tables with foreign keys.
+        while not stop.wait(10):
+            driver.refresh_roads()
+        return
     last=None
     while not stop.is_set():
         try:

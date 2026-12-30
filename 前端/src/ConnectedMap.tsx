@@ -62,7 +62,7 @@ export default function ConnectedMap({ searchFocus, roads, allRoads, onShowAll, 
       L.polyline(points, { color: '#fff', weight: active ? 11 : 7, opacity: .9, interactive: false }).addTo(group);
       L.polyline(points, { color: stroke, weight: active ? 6 : 4, opacity: active ? 1 : .75, interactive: false }).addTo(group);
       const hit = L.polyline(points, { color: '#fff', weight: 18, opacity: 0, className: 'traffic-road-hit' }).addTo(group);
-      const label = `${road.name} · ${road.direction} · 区段 ${road.section}`;
+      const label = `${road.name} · ${road.direction}`;
       const tooltip = document.createElement('span'); tooltip.textContent = label + '（点击查看）';
       hit.bindTooltip(tooltip, { sticky: true });
       targets.push({road, line: hit});
@@ -103,9 +103,9 @@ export default function ConnectedMap({ searchFocus, roads, allRoads, onShowAll, 
   };
   return <div className="connected-map-wrap">
     <div ref={element} className="connected-map" aria-label="闵行道路底图" />
-    <div className="connected-map-label">上海 · 闵行 <small>{visibleRoads.length} 个可选区段</small></div>
-    <button className="connected-map-all" onClick={showAll}>查看全部区段</button>
-    <div className="connected-map-note" role="status">{visibleRoads.length ? '点击道路即可切换区段，重复点击重叠位置可轮换方向。蓝色表示可选。' : '暂无可绘制的区段，请检查筛选条件和坐标配置。'}<small>底图定位为近似显示；采集坐标按来源配置适配，原始数据保持不变。</small></div>
+    <div className="connected-map-label">上海 · 闵行 <small>{new Set(visibleRoads.map(r => r.name)).size} 条道路</small></div>
+    <button className="connected-map-all" onClick={showAll}>查看全部道路</button>
+    <div className="connected-map-note" role="status">{visibleRoads.length ? '点击道路查看路况，可在详情中切换方向。' : '暂无可绘制的道路，请检查筛选条件和坐标配置。'}<small>高亮线表示所选方向的已知路线。缺少轨迹的方向仅在列表中显示。</small></div>
     {error && <div className="connected-map-offline">在线底图加载异常，道路图层仍可点击。<button onClick={() => { setError(false); tiles.current?.getMaplibreMap().setStyle('https://tiles.openfreemap.org/styles/liberty', { diff: false }); }}>重试底图</button></div>}
   </div>;
 }

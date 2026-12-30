@@ -11,12 +11,12 @@ export interface Bootstrap {
 }
 export interface Detail {
   id: string; name: string; direction: string; mode: 'live' | 'replay'; reference_at: string;
-  observed_at: string | null; speed: number | null; latest_observed_speed?: number | null; r: number | null; reference_speed: number | null;
+  segment_count?: number; observed_at: string | null; speed: number | null; latest_observed_speed?: number | null; r: number | null; reference_speed: number | null;
   historical_at?: string | null;
   status: string; data_state: string; model_state: string; model_quality: string | null;
   window_steps: number | null; forecast_state: string; warnings: string[]; reason_notice: string;
   history: { at: string; speed: number | null; source_at: string | null }[];
-  forecast: { minutes: Step; speed: number; r: number; status: string; target_at: string; low: null; high: null }[];
+  forecast: { slowdown_alert?: boolean; minutes: Step; speed: number; r: number; status: string; target_at: string; low: null; high: null }[];
   coordinate_system: string;
   geometry: { type: 'LineString'; coordinates: [number, number][] } | null;
 }
@@ -24,7 +24,7 @@ export const STEPS: Step[] = [0, 5, 10, 15, 20, 25, 30];
 export const LABELS: Record<string, string> = {
   free: '畅通', slow: '缓行', congested: '拥堵', severe: '严重拥堵', missing: '暂无判断',
   future_timestamp: '数据时间异常，已暂停', available: '预测可用', no_forecast: '暂无已发布预测', data_unreliable: '数据不可靠，已暂停',
-  ambiguous_identity: '区段与模型对应关系待确认', no_matching_model: '暂无匹配模型', model_unavailable: '该区段暂无模型',
+  ambiguous_identity: '区段与模型对应关系待确认', no_matching_model: '暂无匹配模型', model_unavailable: '该方向样本不足，暂无模型',
   different_reference: '预测时间与查看时刻不一致', invalid_batch: '预测批次异常', different_model_version: '预测模型版本不一致',
 };
 export function displayTime(value: string | null): string {

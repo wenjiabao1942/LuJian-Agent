@@ -1,0 +1,48 @@
+.connected-data .chat-panel-header.lj-bar{flex-shrink:0}
+.connected-app .lj-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  width:88px;height:98px;position:fixed;z-index:3060;cursor:grab;touch-action:none;user-select:none;
+  background:transparent;border:0;padding:0;outline-offset:3px;border-radius:24px;-webkit-tap-highlight-color:transparent}
+.lj-toggle>*{pointer-events:none}
+.connected-app .lj-toggle:active{cursor:grabbing}
+.lj-toggle:focus-visible{outline:2px solid #649cff}
+.lj-toggle>svg{width:72px;height:72px;overflow:visible;filter:drop-shadow(0 4px 5px #394b8238)}
+.connected-app .lj-toggle>span{display:flex;align-items:center;gap:4px;font:600 14px/1.2 system-ui,sans-serif;
+  color:#334672;background:rgba(238,244,255,.68);border:1px solid #ffffffa3;backdrop-filter:blur(12px);
+  border-radius:20px;padding:4px 8px 4px 12px;box-shadow:0 3px 12px #32426c1c;transition:background .2s}
+.lj-toggle>span svg{transition:transform .2s}
+.lj-toggle[aria-expanded=true]>span svg{transform:rotate(180deg)}
+.connected-app .lj-toggle:hover>span,.connected-app .lj-toggle[aria-expanded=true]>span{background:#f4f8ffde}
+.lj-cloud{animation:lj-float 3s ease-in-out infinite;transform-origin:48px 48px}
+.lj-cloud.busy{animation-duration:1s}
+.lj-blink{transform-origin:48px 44px;animation:lj-blink 4.8s infinite}
+.lj-toggle:hover .lj-blink{animation:lj-wink .48s ease-in-out}
+.lj-shadow{transform-origin:48px 89px;animation:lj-shade 3s ease-in-out infinite}
+@keyframes lj-float{0%,100%{transform:translateY(2px) rotate(-2deg)}50%{transform:translateY(-4px) rotate(2deg)}}
+@keyframes lj-shade{50%{transform:scaleX(.74);opacity:.09}}
+@keyframes lj-blink{0%,43%,47%,94%,98%,100%{transform:scaleY(1)}45%,96%{transform:scaleY(.09)}}
+@keyframes lj-wink{50%{transform:scaleY(.14)}}
+.alfred-window{position:fixed;z-index:3059;isolation:isolate}
+.alfred-window[hidden]{display:none}
+.alfred-window .lj-dialog{display:flex;flex-direction:column;position:absolute;inset:0;min-height:0;overflow:hidden;
+  container: alfred / size;
+  --panel:#1d0d35;--ink:#fff7ff;--sub:#e8d8fa;--muted-ink:#b9a7d3;--accent:#ff76c9;
+  --field:#271342;--rule:#5b347c;--composer:#210d3a;--radius:3px;--box-r:5px;
+  --action:linear-gradient(100deg,#ff96cf,#ff69ca);--on-action:#270b40;
+  color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:6px;
+  box-shadow:0 12px 36px #10032152;animation:lj-in .2s ease-out}
+.alfred-window .lj-dialog .connected-composer{
+  width:calc(100% - 24px);margin:10px 0 15px;
+  background:#210d3a;border:1px solid #a952bb;
+  box-shadow:0 3px 0 #672691,0 0 26px #c730ed2b}
+.alfred-window .lj-dialog .connected-composer textarea{background:transparent;color:#fff7ff}
+.alfred-window .lj-dialog textarea::placeholder{color:#b9a7d3}
+.alfred-window .lj-dialog .connected-chat-actions button[type=button]{background:transparent;color:#e8d8fa}
+.alfred-window .lj-dialog .connected-chat-actions button[type=submit]{
+  background:linear-gradient(100deg,#ff96cf,#ff69ca);color:#270b40;box-shadow:0 3px 0 #9234cc}
+.lj-dialog[hidden]{display:none}
+.lj-dialog>.chat-scroll{flex:1;min-height:0;overflow-y:auto}
+.lj-empty{text-align:center;margin:18% auto 0;padding:18px;font-size:15px;line-height:1.8}
+.lj-empty strong{display:block;font-size:21px;margin-bottom:5px}
+.lj-dialog .connected-chat-message p{white-space:pre-wrap;overflow-wrap:anywhere}
+@keyframes lj-in{from{opacity:0;transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){.lj-cloud,.lj-blink,.lj-shadow,.lj-dialog,.lj-toggle:hover .lj-blink{animation:none}}

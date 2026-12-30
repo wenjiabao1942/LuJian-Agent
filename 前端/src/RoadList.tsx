@@ -21,7 +21,7 @@ export default function RoadList({ roads, selectedId, onPick }: Props) {
   return <section className="road-list" aria-label="道路列表" id="road-list">
     <div className="road-list-heading">
       <strong>道路列表</strong>
-      <span>{groups.size} 条道路 · {roads.length} 个区段</span>
+      <span>{groups.size} 条道路 · {roads.length} 个方向</span>
     </div>
     <div className="road-list-scroll">
       {!groups.size && <p className="road-list-empty">没有匹配的道路</p>}
@@ -35,16 +35,16 @@ export default function RoadList({ roads, selectedId, onPick }: Props) {
               {name}
               {selected && <Check size={16} aria-hidden="true" />}
             </button>
-            <button type="button" className="road-sections" aria-expanded={open}
-              aria-label={name + '的区段'} onClick={event => {
+            {entries.length > 1 && <button type="button" className="road-sections" aria-expanded={open}
+              aria-label={name + '的方向'} onClick={event => {
                 setExpanded(open ? null : name);
                 if (!open) {
                   const row = event.currentTarget.closest('.road-row');
                   requestAnimationFrame(() => row?.scrollIntoView({ block: 'start' }));
                 }
               }}>
-              {entries.length} 个区段 <ChevronDown size={15} aria-hidden="true" />
-            </button>
+              {entries.length} 个方向 <ChevronDown size={15} aria-hidden="true" />
+            </button>}
           </div>
           {open && <div className="road-directions">
             {entries.map(road => <button type="button" key={road.id} aria-pressed={road.id === selectedId}

@@ -69,6 +69,16 @@
         },
         "direction": {
           "type": "string"
+        },
+        "scope": {
+          "const": "direction"
+        },
+        "direction_id": {
+          "type": "string",
+          "pattern": "^r_(?:[0-9a-f]{24}|[0-9a-f]{32})$"
+        },
+        "model_state": {
+          "type": "string"
         }
       },
       "required": [
@@ -125,6 +135,31 @@
           "enum": [
             "unknown",
             "training_p85_ratio"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ]
+        },
+        "segment_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "queried_at_beijing": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status_zh": {
+          "type": "string"
+        },
+        "speed_kmh_display": {
+          "type": [
+            "number",
+            "null"
           ]
         }
       },
@@ -221,6 +256,10 @@
             "missing_speed",
             "invalid_speed"
           ]
+        },
+        "segment_count": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
@@ -260,6 +299,25 @@
         },
         "interval": {
           "type": "null"
+        },
+        "minutes": {
+          "enum": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30
+          ]
+        },
+        "slowdown_alert": {
+          "type": "boolean"
+        },
+        "target_at_beijing": {
+          "type": "string"
+        },
+        "status_zh": {
+          "type": "string"
         }
       },
       "required": [
@@ -628,6 +686,12 @@
               },
               "health": {
                 "$ref": "#/$defs/health"
+              },
+              "alert_minutes": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
               }
             },
             "required": [
@@ -663,6 +727,107 @@
         "returned_count",
         "has_more",
         "next_offset"
+      ],
+      "additionalProperties": false
+    },
+    "trend": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "window_rounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "end_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "early_end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "late_start": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "comparable": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "covered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declining": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "road": {
+                "$ref": "#/$defs/road"
+              },
+              "early_speed_kmh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "late_speed_kmh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "drop_kmh": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "road",
+              "early_speed_kmh",
+              "late_speed_kmh",
+              "drop_kmh"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "date",
+        "rounds",
+        "window_rounds",
+        "start_at",
+        "end_at",
+        "early_end",
+        "late_start",
+        "comparable",
+        "covered",
+        "declining",
+        "items"
       ],
       "additionalProperties": false
     }
@@ -730,6 +895,84 @@
               },
               "data": {
                 "$ref": "#/$defs/overview"
+              }
+            }
+          },
+          {
+            "properties": {
+              "tool": {
+                "const": "traffic_get_direction_trends"
+              },
+              "data": {
+                "$ref": "#/$defs/trend"
+              }
+            }
+          },
+          {
+            "properties": {
+              "tool": {
+                "const": "traffic_rank_congestion"
+              },
+              "data": {
+                "type": "object",
+                "required": [
+                  "day",
+                  "items",
+                  "rounds",
+                  "first",
+                  "last",
+                  "method"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "tool": {
+                "const": "traffic_query_sql"
+              },
+              "data": {
+                "type": "object",
+                "required": [
+                  "columns",
+                  "rows",
+                  "truncated"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "tool": {
+                "const": "traffic_search_guidance"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "matches": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "topic",
+                        "source",
+                        "url",
+                        "source_summary",
+                        "application_notes"
+                      ]
+                    }
+                  },
+                  "topics": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "matches",
+                  "topics"
+                ]
               }
             }
           }

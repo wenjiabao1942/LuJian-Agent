@@ -8,14 +8,14 @@ const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 const sid = 'r_' + 'a'.repeat(24), other = 'r_' + 'b'.repeat(24);
 const at = '2026-12-03T06:30:59.999999Z';
-const roads = [sid, other].map((id, i) => ({ id, name: '联调测试路', direction: i ? '南向测试段' : '北向测试段', section: id.slice(-8), model_state: 'ready', model_quality: 'held_out_evaluated', window_steps: 6, last_seen_at: at }));
+const roads = [sid, other].map((id, i) => ({ id, name: i ? '测试南路' : '测试北路', direction: '全路代表速度', section: id.slice(-8), model_state: 'ready', model_quality: 'held_out_evaluated', window_steps: 6, last_seen_at: at }));
 roads.forEach((road, i) => { road.geometry = { type: 'LineString', coordinates: [[121.42+i*.02,31.10],[121.43+i*.02,31.11]] }; });
 const boot = { agent_ready: true, agent_notice: '离线界面测试', horizons: [0,5,10,15,20,25,30], road_count: 2, observation_count: 24, data_start: at, data_end: at, replay_at: '2026-12-03T06:00:00Z', model_version: 'fixture', coordinate_system: 'unverified' };
 function detail(id, mode) {
   const r = roads.find(r => r.id === id);
   const unavailable = mode === 'live';
   if (mode === 'auto') mode = 'replay';
-  return { ...r, mode, reference_at: unavailable ? '2026-12-08T06:30:00Z' : at, observed_at: at, historical_at: at, speed: unavailable ? null : 30, r: unavailable ? null : .6,
+  return { ...r, segment_count: 2, mode, reference_at: unavailable ? '2026-12-08T06:30:00Z' : at, observed_at: at, historical_at: at, speed: unavailable ? null : 30, r: unavailable ? null : .6,
     reference_speed: 50, status: unavailable ? 'missing' : 'slow', data_state: unavailable ? 'unreliable' : 'complete',
     forecast_state: unavailable ? 'data_unreliable' : 'available', warnings: unavailable ? ['数据不可靠，暂停判断。'] : [],
     reason_notice: '没有已核实的事件证据。', coordinate_system: 'unverified', geometry: null, tti: null, duration: null,
@@ -36,14 +36,20 @@ await page.route('**/api/**', async route => {
   }
   if (url.pathname === '/api/agent/chat') {
     const body = route.request().postDataJSON();
+    if (body.text === '分向测试路现在堵不堵？' && !body.selected_segment_id) return reply({
+      session_id:'C'.repeat(24), text:'请选择要查看的行驶方向。', segment_ids:[], cards:[],
+      candidates: roads.map(({id,name,direction}) => ({id,name,direction})),
+      evidence_ids:[], tool_calls:[], data_mode:'live', reference_at:at, guarded:false
+    });
     if (body.text === '首页提问') return reply({
       session_id:'B'.repeat(24), text:'通用交通知识', segment_ids:[], cards:[], candidates:[],
       evidence_ids:[], tool_calls:[], data_mode:'live', reference_at:at, guarded:false
     });
     if (body.text === '追问测试') recoveryRequests++;
     if (expireNext && body.session_id) { expireNext=false; return reply({error:'会话已失效',code:'SESSION_EXPIRED'},400); }
-    return reply({ session_id:'B'.repeat(24), text:'依据查询数据返回的离线测试回答。', segment_ids:[body.selected_segment_id || sid],
-      evidence_ids:['fixture-evidence'], tool_calls:['traffic_get_segment_context'], cards:[detail(body.selected_segment_id || sid,body.mode)], candidates:[], data_mode:body.mode,reference_at:at,guarded:false });
+    const resolved = (body.text.startsWith('联调测试路') ? roads.find(r => body.text.includes(r.name))?.id : null) ?? body.selected_segment_id ?? sid;
+    return reply({ session_id:'B'.repeat(24), text:'依据查询数据返回的离线测试回答。', segment_ids:[resolved],
+      evidence_ids:['fixture-evidence'], tool_calls:['traffic_get_segment_context'], cards:[detail(resolved,body.mode)], candidates:[], data_mode:body.mode,reference_at:at,guarded:false });
   }
   return reply({error:'unexpected test route'},404);
 });
@@ -57,17 +63,17 @@ try {
   check('welcome shows Lujian branding and composer without a road list');
   const toggle = page.getByRole('button', { name: '展开道路列表' });
   await toggle.click();
-  await page.getByRole('button', { name: '联调测试路的区段' }).click();
-  await page.getByRole('button', { name: '北向测试段', exact: true }).click();
-  await page.locator('.connected-detail').getByText('北向测试段', { exact: true }).waitFor();
-  assert.equal(await page.locator('.traffic-road-hit[aria-label*="北向测试段"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.road-sections').count(),0);
+  await page.getByRole('button', { name: '测试北路', exact: true }).click();
+  await page.locator('.connected-detail').getByText('测试北路', { exact: true }).waitFor();
+  assert.equal(await page.locator('.traffic-road-hit[aria-label*="测试北路"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('.road-list').count(), 0);
   await toggle.click();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.road-list').count(), 0);
   check('road menu selection links the full direction to the map and detail');
-  await page.getByRole('button',{name:'地图选择联调测试路 · 南向测试段 · 区段 bbbbbbbb',exact:true}).press('Enter');
-  await page.getByRole('article',{name:'所选道路详情'}).getByText('南向测试段',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'地图选择测试南路 · 全路代表速度',exact:true}).press('Enter');
+  await page.getByRole('article',{name:'所选道路详情'}).getByText('测试南路',{exact:true}).waitFor();
   assert.equal(await page.locator('.traffic-road-hit').count(),2);
   check('map road selection loads the exact segment detail');
   const roadPath = direction => page.locator('.traffic-road-hit[aria-label*="' + direction + '"]');
@@ -76,25 +82,27 @@ try {
     return [p.x,p.y];
   });
   await page.waitForFunction(() => !document.querySelector('.leaflet-zoom-anim, .leaflet-pan-anim'));
-  const north = await point('北向测试段'), south = await point('南向测试段');
-  for (const [pos, direction] of [[north,'北向测试段'],[south,'南向测试段']]) {
+  await page.waitForTimeout(550);
+  for (const direction of ['测试北路','测试南路']) {
+    await page.waitForTimeout(350); // Let the previous map transition finish.
+    const pos=await point(direction);
     await page.mouse.click(...pos);
     await page.locator('.connected-detail').getByText(direction,{exact:true}).waitFor({timeout:4000});
     assert.equal(await roadPath(direction).getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('.traffic-road-hit[aria-pressed=true]').count(),1);
   }
-  await page.getByLabel('搜索真实道路').fill('北向测试段');
+  await page.getByLabel('搜索真实道路').fill('测试北路');
   assert.equal(await page.locator('.traffic-road-hit').count(),1);
-  await page.getByRole('button',{name:'查看全部区段'}).click();
+  await page.getByRole('button',{name:'查看全部道路'}).click();
   assert.equal(await page.locator('.traffic-road-hit').count(),2);
   check('pointer switches roads without moving the map and search can be cleared');
-  await page.getByRole('button',{name:'地图选择联调测试路 · 北向测试段 · 区段 aaaaaaaa',exact:true}).press('Enter');
+  await page.getByRole('button',{name:'地图选择测试北路 · 全路代表速度',exact:true}).press('Enter');
   await page.locator('.connected-forecast-values button').last().waitFor();
   assert.equal(requestedMode,'auto');
   assert.equal(await page.getByLabel('数据查看模式').count(),0);
   assert.equal(await page.locator('.connected-history-notice').count(),0);
   assert.equal(await page.locator('.connected-detail time[datetime]').getAttribute('datetime'), at);
-  assert.doesNotMatch(await page.locator('.connected-detail').innerText(), /历史|回测|回放/);
+  assert.match(await page.locator('.connected-detail').innerText(), /历史回放/);
   assert.equal(await page.locator('.connected-forecast-values button').count(),6);
   await page.getByRole('button',{name:'+30分',exact:true}).click();
   assert.ok((await page.locator('.detail-metrics').innerText()).includes('36.0'));
@@ -127,12 +135,13 @@ try {
   assert.equal(await page.locator('.connected-detail').count(),0);
   assert.equal(await page.getByLabel('路见欢迎页').count(),0);
   check('general answers leave the map selection alone');
-  for (const [direction, expected] of [['南向测试段',other],['北向测试段',sid]]) {
+  for (const [direction, expected] of [['测试南路',other],['测试北路',sid]]) {
     const sent = page.waitForRequest(r => r.url().endsWith('/api/agent/chat'));
     await page.getByLabel('向路见提问').fill('联调测试路' + direction + '会堵吗？');
     await page.getByRole('button',{name:'发送',exact:true}).click();
     const question = (await sent).postDataJSON();
-    assert.equal(question.selected_segment_id, expected);
+    assert.equal(question.selected_segment_id, expected === other ? null : other);
+    assert.equal(question.text,'联调测试路' + direction + '会堵吗？');
     assert.equal(question.mode, 'auto');
     await page.locator('.connected-detail').getByText(direction,{exact:true}).waitFor({timeout:4000});
     await page.locator('.connected-detail .connected-agent-notice').getByText('依据查询数据返回的离线测试回答。').waitFor({timeout:4000});
@@ -150,15 +159,50 @@ try {
   await page.setViewportSize({width:1440,height:1000});
   roads[1].geometry = roads[0].geometry;
   await page.reload({waitUntil:'domcontentloaded'});
-  await roadPath('北向测试段').waitFor({state:'attached'});
-  const shared = await point('北向测试段');
-  for (const direction of ['北向测试段','南向测试段','北向测试段']) {
+  await roadPath('测试北路').waitFor({state:'attached'});
+  const shared = await point('测试北路');
+  for (const direction of ['测试北路','测试南路','测试北路']) {
     await page.mouse.click(...shared);
     await page.locator('.connected-detail').getByText(direction,{exact:true}).waitFor({timeout:4000});
   }
   check('clicking coincident paths cycles through both directions');
+  roads[0].name = roads[1].name = '分向测试路';
+  roads[0].direction = '东向 · 往东站';
+  roads[1].direction = '西向 · 往西站';
+  roads[1].has_speed = false;
+  roads[1].geometry = null;
+  await page.reload({waitUntil:'domcontentloaded'});
+  await toggle.click();
+  await page.getByRole('button',{name:'分向测试路的方向'}).click();
+  await page.locator('.road-directions button').first().click();
+  const picker = page.getByRole('group',{name:'切换行驶方向'});
+  await picker.getByRole('button',{name:'西向 · 往西站'}).click();
+  await picker.locator('button[aria-pressed=true]').filter({hasText:'西向'}).waitFor({timeout:4000});
+  await picker.getByRole('button',{name:'东向 · 往东站'}).click();
+  await picker.locator('button[aria-pressed=true]').filter({hasText:'东向'}).waitFor({timeout:4000});
+  check('both directions are selectable even when one lacks geometry or speed');
+  for (const [direction, expected] of [['东向',sid],['西向',other]]) {
+    await page.reload({waitUntil:'domcontentloaded'});
+    const input=page.getByLabel('向路见提问');
+    await input.fill('分向测试路现在堵不堵？');
+    await page.getByRole('button',{name:'发送',exact:true}).click();
+    const choice=page.locator('.connected-candidate').filter({hasText:direction});
+    await choice.waitFor({timeout:4000});
+    await input.fill('半小时后呢？');
+    const continued=page.waitForRequest(r=>r.url().endsWith('/api/agent/chat'),{timeout:3500});
+    await choice.click();
+    const body=(await continued).postDataJSON();
+    assert.ok(body.text.startsWith('分向测试路现在堵不堵？') && body.text.includes(direction));
+    assert.equal(body.selected_segment_id,expected);
+    assert.equal(body.session_id,'C'.repeat(24));
+    await page.locator('.connected-agent-notice').getByText('依据查询数据返回的离线测试回答。').waitFor({timeout:4000});
+    assert.equal(await input.inputValue(),'半小时后呢？');
+    assert.equal(await page.locator('.connected-chat-message.user').getByText('分向测试路现在堵不堵？',{exact:true}).count(),1);
+    assert.match(await page.locator('.direction-picker button[aria-pressed=true]').innerText(),new RegExp(direction));
+  }
+  check('direction buttons resume the original question and preserve the draft');
   empty=true;await page.reload({waitUntil:'domcontentloaded'});
-  await page.getByText('尚未导入道路区段。',{exact:true}).waitFor();
+  await page.getByText('尚未导入道路。',{exact:true}).waitFor();
   check('empty database is an explicit state rather than a startup failure');
   assert.deepEqual(errors,[]);
   check('no browser runtime errors; no paid API requests');
