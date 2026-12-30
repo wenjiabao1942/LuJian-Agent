@@ -1,0 +1,84 @@
+/* 切换栏独立于业务组件，固定其占用的高度，保持三版地图视口一致。 */
+:root {
+  --switcher-height: 50px;
+}
+
+.connected-app {
+  height: calc(100dvh - var(--switcher-height));
+}
+
+.theme-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: var(--switcher-height);
+  background: #1a1b1f;
+  border-bottom: 1px solid #ffffff24;
+  color-scheme: dark;
+}
+
+.theme-switcher button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  min-height: 35px;
+  color: #d2d4dc;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.theme-switcher button::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px #ffffff59;
+}
+
+.theme-switcher [data-choice="retro"] {
+  --swatch: linear-gradient(140deg, #ffb265, #f553c9, #7734ff);
+}
+.theme-switcher [data-choice="night"] {
+  --swatch: linear-gradient(140deg, #020204 40%, #a4bcec 56%, #00010b 77%);
+}
+.theme-switcher [data-choice="city"] {
+  --swatch: linear-gradient(140deg, #fff3d5 52%, #cb512d 53%);
+}
+
+.theme-switcher button:hover {
+  background: #ffffff17;
+  color: #fff;
+}
+.theme-switcher button[aria-pressed="true"] {
+  color: #fff;
+  background: #393b42;
+  border-color: #626671;
+}
+.theme-switcher button:focus-visible {
+  outline: 2px solid #c4dfff;
+  outline-offset: 1px;
+}
+
+@media (max-width: 800px), (max-height: 720px) {
+  :root { --switcher-height: 44px; }
+  .theme-switcher { gap: 3px; padding: 0 4px; }
+  .theme-switcher button { min-height: 36px; padding: 0 8px; font-size: 12px; gap: 6px; }
+  .theme-switcher button::before { width: 11px; height: 11px; }
+}
+
+@media (max-width: 360px) {
+  .theme-switcher button { padding: 0 4px; gap: 4px; }
+}
+@media (max-width: 319px) {
+  .theme-switcher button::before { display: none; }
+  .theme-switcher button { font-size: 11px; }
+}

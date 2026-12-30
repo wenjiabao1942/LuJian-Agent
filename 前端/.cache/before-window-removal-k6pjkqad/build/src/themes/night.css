@@ -1,0 +1,135 @@
+/* 02 · DARK TECH */
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --page: #08090b;
+  --panel: #0b0d10;
+  --ink: #f4f6fa;
+  --sub: #c7ccd6;
+  --muted-ink: #9da5b2;
+  --accent: #d7e6ff;
+  --rule: #2a2e36;
+  --field: #14161b;
+  --composer: linear-gradient(150deg,#171a20,#101216);
+  --floating: #101317f5;
+  --land: #111418;
+  --led: #b4defd;
+  --action: linear-gradient(120deg,#fff,#dfe7fa);
+  --on-action: #0d1118;
+  --radius: 24px;
+  --box-r: 15px;
+  --panel-r: 20px;
+  --lift: 0 6px 24px #0003;
+  --mapshadow: 0 4px 18px #0003;
+  --tiles: invert(1) grayscale(1) sepia(.35) saturate(2.2) hue-rotate(172deg) brightness(1.16) contrast(.88);
+  --road: #8bcaff;
+  --casing: #0d1b2a;
+  --art: url("./art/night.webp?inline");
+}
+:where([data-theme="night"]) .brand-symbol {
+  background: linear-gradient(145deg,#fff,#bcc8e1);
+  color: black;
+  border-radius: 12px;
+}
+:where([data-theme="night"]) .brand-caption { letter-spacing: .22em; }
+:where([data-theme="night"]) .connected-app .header-search { background: #111318; }
+:where([data-theme="night"]) .demo-badge::before { box-shadow: 0 0 10px #a7e1ff80; }
+:where([data-theme="night"]) .connected-agent-notice {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  color: var(--muted-ink);
+}
+:where([data-theme="night"]) .connected-app .connected-data.is-welcome { background: #07080a; }
+:where([data-theme="night"]) .connected-data.is-welcome .chat-panel-header {
+  padding-top: 1.5cqh;
+  padding-inline: 6cqw;
+}
+:where([data-theme="night"]) .is-welcome .chat-panel-header strong {
+  color: #acb7c9;
+  font-weight: 500;
+  letter-spacing: .04em;
+}
+:where([data-theme="night"]) .connected-welcome {
+  align-items: start;
+  justify-content: flex-start;
+  padding: 2.25cqh 6cqw 0;
+  text-align: left;
+}
+:where([data-theme="night"]) .connected-welcome .welcome-route-mark {
+  position: relative;
+  order: 4;
+  align-self: center;
+  width: 114%;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: -2cqh 0 -4cqh;
+  z-index: -1;
+  background-position: 50% 26%;
+  background-size: cover;
+  mask-image: linear-gradient(transparent,black 18%,black 80%,transparent);
+}
+:where([data-theme="night"]) .welcome-wordmark {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #c3d0e8;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .2em;
+}
+:where([data-theme="night"]) .welcome-wordmark::after {
+  content: "LUJIAN";
+  font: 500 12px/1 "Bahnschrift",Arial,sans-serif;
+  letter-spacing: .32em;
+  color: #8897ac;
+}
+:where([data-theme="night"]) .connected-welcome h1 {
+  font-size: min(7.35cqw,6.35cqh);
+  line-height: 1.28;
+  letter-spacing: .03em;
+  inline-size: 6.6em;
+  background: linear-gradient(115deg,#fff 35%,#cdd9f3 95%);
+  background-clip: text;
+  color: transparent;
+  margin: 1.55cqh 0 0 -.03em;
+}
+:where([data-theme="night"]) .connected-welcome h1::before {
+  content: "";
+  float: right;
+  width: 1.1em;
+  height: 1.1em;
+}
+:where([data-theme="night"]) .connected-welcome>p {
+  color: var(--sub);
+  margin-top: 1.4cqh;
+  text-shadow: 0 1px 7px #000;
+}
+:where([data-theme="night"]) .connected-data .connected-composer { border-color: #363b44; border-radius: 20px; }
+:where([data-theme="night"]) .connected-data .connected-chat-actions button[type=button] {
+  border-color: #383d46;
+}
+:where([data-theme="night"]) .connected-data .connected-chat-actions button[type=submit]:disabled {
+  opacity: .88;
+}
+:where([data-theme="night"]) .connected-map-label { border-radius: 14px; border-color: #343942; }
+:where([data-theme="night"]) .connected-map .leaflet-overlay-pane path[stroke="#427fd8"] {
+  filter: drop-shadow(0 0 3px #51a6ff);
+}
+:where([data-theme="night"]) .connected-plot { background: #141922; }
+:where([data-theme="night"]) .connected-plot canvas { filter: invert(1) hue-rotate(180deg) brightness(1.32); }
+@container panel (aspect-ratio > 1.05) {
+  :where([data-theme="night"]) .connected-welcome .welcome-route-mark {
+    background-size: contain;
+    background-position: center;
+  }
+}
+@container panel (aspect-ratio < .72) {
+  :where([data-theme="night"]) .connected-welcome { padding-top: 4.2cqh; }
+  :where([data-theme="night"]) .connected-welcome h1 { font-size: min(8.8cqw,6.4cqh); }
+  :where([data-theme="night"]) .connected-welcome .welcome-route-mark { margin-bottom: -2cqh; }
+}
+@container panel (height < 515px) {
+  :where([data-theme="night"]) .connected-welcome { padding-top: .6cqh; }
+  :where([data-theme="night"]) .connected-welcome h1 { margin-top: .8cqh; font-size: min(7cqw,6cqh); }
+  :where([data-theme="night"]) .connected-welcome .welcome-route-mark { margin-bottom: -3cqh; }
+}

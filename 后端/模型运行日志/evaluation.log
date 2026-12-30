@@ -1,0 +1,207 @@
+[1/103] 上海绕城高速 | 施湾六路出入口附近: not_evaluable
+[2/103] 东川路 | 从星乐路到汇江路: held_out
+[3/103] 东川路 | 从星乐路到龙吴路: not_evaluable
+[4/103] 东川路 | 从汇江路到星乐路: held_out
+[5/103] 东川路 | 从汇江路到沪闵路: few_test_samples
+[6/103] 东川路 | 从沪闵路到星乐路: few_test_samples
+[7/103] 东川路 | 从沪闵路到汇江路: not_evaluable
+[8/103] 东川路 | 从龙吴路到沪闵路: not_evaluable
+[9/103] 元江路 | 曙光路附近: not_evaluable
+[10/103] 剑川路 | 从中春路到贡山路: few_test_samples
+[11/103] 剑川路 | 从中春路到Ｓ４沪金高速出入口: not_evaluable
+[12/103] 剑川路 | 从昆阳路到贡山路: held_out
+[13/103] 剑川路 | 从昆阳路到Ｓ４沪金高速出入口: not_evaluable
+[14/103] 剑川路 | 从贡山路到Ｓ４沪金高速出入口: few_test_samples
+[15/103] 剑川路 | 从Ｓ４沪金高速出入口到贡山路: few_test_samples
+[16/103] 沪金高速 | 从大叶公路出入口到莘庄立交: few_test_samples
+[17/103] 沪金高速 | 从大叶公路出入口到Ｓ３２申嘉湖高速出入口: few_test_samples
+[18/103] 沪金高速 | 从年丰路出入口到莘庄立交: not_evaluable
+[19/103] 沪金高速 | 从年丰路出入口到Ｓ３２申嘉湖高速出入口: not_evaluable
+[20/103] 沪金高速 | 从春申路出入口到Ｇ１５沈海高速出入口: few_test_samples
+[21/103] 沪金高速 | 从莘庄立交到Ｇ１５沈海高速出入口: held_out
+[22/103] 沪金高速 | 从莘庄立交到Ｇ１５０１上海绕城高速出入口: not_evaluable
+[23/103] 沪金高速 | 从金都路出入口到Ｇ１５沈海高速出入口: not_evaluable
+[24/103] 沪金高速 | 从颛桥服务区到大叶公路出入口: not_evaluable
+[25/103] 沪金高速 | 从颛桥服务区到Ｇ１５沈海高速出入口: not_evaluable
+[26/103] 沪金高速 | 从Ｇ１５沈海高速出入口到莘庄立交: held_out
+[27/103] 沪金高速 | 从Ｇ１５沈海高速出入口到金都路出入口: few_test_samples
+[28/103] 沪金高速 | 从Ｇ１５沈海高速出入口到Ｓ３２申嘉湖高速出入口: not_evaluable
+[29/103] 沪金高速 | 从Ｇ１５０１上海绕城高速出入口到莘庄立交: not_evaluable
+[30/103] 沪金高速 | 从Ｓ３２申嘉湖高速出入口到莘庄立交: few_test_samples
+[31/103] 沪金高速 | 从Ｓ３２申嘉湖高速出入口到颛桥服务区: not_evaluable
+[32/103] 沪金高速 | 从Ｓ３２申嘉湖高速出入口到Ｇ１５沈海高速出入口: not_evaluable
+[33/103] 沪闵路 | 从东川路到北松公路: not_evaluable
+[34/103] 沪闵路 | 从东川路到浦江路: held_out
+[35/103] 沪闵路 | 从东川路到颛兴路: few_test_samples
+[36/103] 沪闵路 | 从北松公路到东川路: few_test_samples
+[37/103] 沪闵路 | 从梅陇立交桥到东川路: not_evaluable
+[38/103] 沪闵路 | 从浦江路到东川路: held_out
+[39/103] 沪闵路 | 从浦江路到北松公路: few_test_samples
+[40/103] 沪闵路 | 从浦江路到莘松路: not_evaluable
+[41/103] 沪闵路 | 从浦江路到莲花路: not_evaluable
+[42/103] 沪闵路 | 从浦江路到颛兴路: not_evaluable
+[43/103] 沪闵路 | 从莘庄立交到东川路: not_evaluable
+[44/103] 沪闵路 | 从莘松路到东川路: not_evaluable
+[45/103] 沪闵路 | 从莲花路到东川路: not_evaluable
+[46/103] 沪闵路 | 从颛兴路到东川路: held_out
+[47/103] 沪闵路 | 龙漕路附近: not_evaluable
+[48/103] 申嘉湖高速 | 从白滩港大桥到三鲁公路出入口: not_evaluable
+[49/103] 申嘉湖高速 | 从白滩港大桥到闵浦大桥: not_evaluable
+[50/103] 申嘉湖高速 | 从白滩港大桥到Ｇ１５０１上海绕城高速出入口: held_out
+[51/103] 申嘉湖高速 | 从白滩港大桥到Ｓ４沪金高速出入口: not_evaluable
+[52/103] 申嘉湖高速 | 从Ｇ１５沈海高速出入口到闵浦大桥: not_evaluable
+[53/103] 申嘉湖高速 | 从Ｇ１５沈海高速出入口到Ｓ４沪金高速出入口: not_evaluable
+[54/103] 申嘉湖高速 | 从Ｇ１５０１上海绕城高速出入口到白滩港大桥: held_out
+[55/103] 申嘉湖高速 | 从Ｇ１５０１上海绕城高速出口到Ｇ１５０１上海绕城高速出入口: not_evaluable
+[56/103] 申嘉湖高速 | 从Ｓ４沪金高速出入口到闵浦大桥: not_evaluable
+[57/103] 申嘉湖高速 | 从Ｓ４沪金高速出入口到Ｇ１５０１上海绕城高速出入口: not_evaluable
+[58/103] 莲花南路 | 从上中西路到罗秀路: not_evaluable
+[59/103] 莲花南路 | 从上中西路到莲花南路南口: not_evaluable
+[60/103] 莲花南路 | 从东川路到元江路: not_evaluable
+[61/103] 莲花南路 | 从东川路到放鹤路: not_evaluable
+[62/103] 莲花南路 | 从东川路到沪闵路: not_evaluable
+[63/103] 莲花南路 | 从东川路到银都路: not_evaluable
+[64/103] 莲花南路 | 从元江路到放鹤路: few_test_samples
+[65/103] 莲花南路 | 从放鹤路到元江路: not_evaluable
+[66/103] 莲花南路 | 从放鹤路到莲花南路南口: not_evaluable
+[67/103] 莲花南路 | 从江川东路到东川路: few_test_samples
+[68/103] 莲花南路 | 从沪闵路到莲花南路南口: held_out
+[69/103] 莲花南路 | 从罗秀路到莲花南路南口: not_evaluable
+[70/103] 莲花南路 | 从莘朱路到莲花南路南口: not_evaluable
+[71/103] 莲花南路 | 从莲花南路南口到元江路: not_evaluable
+[72/103] 莲花南路 | 从莲花南路南口到放鹤路: not_evaluable
+[73/103] 莲花南路 | 从莲花南路南口到春申路: not_evaluable
+[74/103] 莲花南路 | 从莲花南路南口到江川东路: few_test_samples
+[75/103] 莲花南路 | 从莲花南路南口到沪闵路: held_out
+[76/103] 莲花南路 | 从莲花南路南口到银都路: not_evaluable
+[77/103] 莲花南路 | 从颛兴东路到莲花南路南口: not_evaluable
+[78/103] 虹梅南路 | 东川路附近: few_test_samples
+[79/103] 虹梅南路 | 从上中西路到罗秀路: held_out
+[80/103] 虹梅南路 | 从东川路到放鹤路: few_test_samples
+[81/103] 虹梅南路 | 从东川路到梅陇立交桥: held_out
+[82/103] 虹梅南路 | 从东川路到金都路: few_test_samples
+[83/103] 虹梅南路 | 从东川路到银都路: few_test_samples
+[84/103] 虹梅南路 | 从元江路到东川路: not_evaluable
+[85/103] 虹梅南路 | 从元江路到放鹤路: not_evaluable
+[86/103] 虹梅南路 | 从外环虹梅南路立交桥到东川路: not_evaluable
+[87/103] 虹梅南路 | 从放鹤路到东川路: few_test_samples
+[88/103] 虹梅南路 | 从放鹤路到金都路: few_test_samples
+[89/103] 虹梅南路 | 从梅陇立交桥到东川路: held_out
+[90/103] 虹梅南路 | 从罗秀路到东川路: few_test_samples
+[91/103] 虹梅南路 | 从银都路到东川路: not_evaluable
+[92/103] 龙吴路 | 从东川路到上中路: not_evaluable
+[93/103] 龙吴路 | 从东川路到石龙路: not_evaluable
+[94/103] 龙吴路 | 从东川路到龙华西路: few_test_samples
+[95/103] 龙吴路 | 从石龙路到２１０县道: not_evaluable
+[96/103] 龙吴路 | 从罗秀路到２１０县道: few_test_samples
+[97/103] 龙吴路 | 从银都路到放鹤路: not_evaluable
+[98/103] 龙吴路 | 从龙华西路到２１０县道: held_out
+[99/103] 龙吴路 | 从２１０县道到上中路: few_test_samples
+[100/103] 龙吴路 | 从２１０县道到东川路: few_test_samples
+[101/103] 龙吴路 | 从２１０县道到石龙路: not_evaluable
+[102/103] 龙吴路 | 从２１０县道到银都路: not_evaluable
+[103/103] 龙吴路 | 从２１０县道到龙华西路: held_out
+{
+  "model_version": "20261204T184626304904Z",
+  "models_run": 103,
+  "independently_testable": 44,
+  "not_evaluable": 59,
+  "models_with_at_least_32_test_origins": 17,
+  "models_with_fewer_than_32_test_origins": 27,
+  "unevaluable_reasons": {
+    "最后15%测试时段没有完整输入和真实六步答案": 46,
+    "全部可用数据均用于拟合，没有未见过的独立测试数据": 13
+  },
+  "definition": "R速度比，非车辆流量；误差以R绝对差计，不称为百分比误差；不填补未来答案",
+  "warning": "测试窗口相互重叠、方向测试日期不同，数据并非独立样本；这些是历史回测而非未来实地保证",
+  "pooled_test_metrics": {
+    "origins": 13430,
+    "forecast_points": 80580,
+    "mean_mae_r": 0.03092730976641178,
+    "mae_r_by_step": [
+      0.02914958819746971,
+      0.03048153966665268,
+      0.030986730009317398,
+      0.031279221177101135,
+      0.03163337707519531,
+      0.03203340992331505
+    ],
+    "rmse_r_by_step": [
+      0.04617518186569214,
+      0.04780453070998192,
+      0.04871653765439987,
+      0.048863135278224945,
+      0.04924238100647926,
+      0.049426786601543427
+    ],
+    "baseline_mae_r": 0.032332684844732285,
+    "baseline_mae_r_by_step": [
+      0.026519358158111572,
+      0.030760755762457848,
+      0.03286315128207207,
+      0.033683281391859055,
+      0.03465770557522774,
+      0.03551354259252548
+    ],
+    "relative_mae_improvement": 0.043466080378706015,
+    "class_accuracy": 0.9958550508811119,
+    "class_accuracy_by_step": [
+      0.9961280714817573,
+      0.9958302308265078,
+      0.9960536113179449,
+      0.9955323901712584,
+      0.9956813104988831,
+      0.9959046909903202
+    ],
+    "baseline_class_accuracy": 0.99710846363862,
+    "class_support": [
+      80225,
+      298,
+      56,
+      1
+    ],
+    "class_recall": [
+      0.9980803988781551,
+      0.587248322147651,
+      0.0,
+      0.0
+    ],
+    "balanced_accuracy_present_classes": 0.39633218025645156,
+    "confusion_matrix": [
+      [
+        80071,
+        154,
+        0,
+        0
+      ],
+      [
+        72,
+        175,
+        51,
+        0
+      ],
+      [
+        52,
+        4,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0
+      ]
+    ],
+    "congested_points": 57,
+    "congestion_recall": 0.0,
+    "congestion_precision": 0.0,
+    "change_points_r_ge_0_1": 16558,
+    "change_mae_r": 0.07159806787967682,
+    "change_baseline_mae_r": 0.1300508975982666
+  },
+  "direction_equal_weight_mae_r": 0.06643748812546785,
+  "better_than_current_r_directions": 23,
+  "worse_than_current_r_directions": 18,
+  "at_least_32_origin_direction_equal_mae_r": 0.03554900122039458
+}

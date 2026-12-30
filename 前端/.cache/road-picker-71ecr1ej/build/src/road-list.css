@@ -1,0 +1,129 @@
+.connected-app .header-search {
+  z-index: 1100;
+  padding-right: 0;
+}
+.header-search > svg { flex: none; }
+.header-search .road-toggle,
+.header-search .road-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sub);
+}
+.road-toggle {
+  height: 100%;
+  width: 44px;
+  position: relative;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.road-toggle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 50%;
+  width: 1px;
+  background: var(--rule);
+}
+.road-clear { width: 22px; height: 30px; }
+.header-search .road-toggle:is(:hover,[aria-expanded="true"]),
+.header-search .road-clear:hover { color: var(--accent); }
+.road-toggle svg, .road-sections svg { transition: transform .16s ease; }
+.road-toggle[aria-expanded="true"] svg, .road-sections[aria-expanded="true"] svg { transform: rotate(180deg); }
+.road-list {
+  position: absolute;
+  top: calc(100% + 9px);
+  inset-inline: -1px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(540px, 62dvh);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-r);
+  box-shadow: var(--lift), 0 14px 38px #0003;
+  overflow: hidden;
+  text-align: left;
+}
+.road-list-heading, .road-row, .road-pick, .road-sections, .road-directions button {
+  display: flex;
+  align-items: center;
+}
+.road-list-heading {
+  flex: none;
+  justify-content: space-between;
+  background: var(--field);
+  border-bottom: 1px solid var(--rule);
+  padding: 13px 17px;
+  color: var(--muted-ink);
+  font-size: 12px;
+}
+.road-list-heading strong { font-size: 14px; color: var(--ink); }
+.road-list-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  padding: 5px;
+}
+.road-group + .road-group { border-top: 1px solid color-mix(in srgb, var(--rule) 48%, transparent); }
+.road-row { border-radius: var(--box-r); }
+.road-pick, .road-sections {
+  min-height: 45px;
+  gap: 9px;
+  padding: 0 12px;
+  border-radius: var(--box-r);
+}
+.road-pick {
+  flex: 1;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.road-pick svg { color: var(--accent); }
+.road-sections {
+  color: var(--muted-ink);
+  font-size: 12px;
+  gap: 5px;
+}
+.road-list button:focus-visible { outline-offset: -3px; }
+.road-row:hover, .road-directions button:hover { background: var(--field); }
+.road-sections:is(:hover,[aria-expanded="true"]) { color: var(--accent); }
+.road-directions { padding: 3px 0 7px 20px; }
+.road-directions button {
+  width: 100%;
+  min-height: 38px;
+  justify-content: space-between;
+  padding: 7px 13px;
+  border-radius: var(--box-r);
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+.road-directions svg { flex: none; }
+.road-row[data-selected="true"], .road-directions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  box-shadow: inset 3px 0 var(--accent);
+}
+.road-list-empty { padding: 24px; text-align: center; color: var(--muted-ink); font-size: 13px; }
+[data-theme="retro"] .road-list {
+  border: 1px solid transparent;
+  background: linear-gradient(155deg,#30154e,#1d0e35 60%,#221047) padding-box,
+              linear-gradient(125deg,#ff77ca,#9745fc 48%,#65ccff) border-box;
+  box-shadow: 0 14px 34px #0b021eb3, 0 0 18px #bc45fa26;
+}
+[data-theme="retro"] .road-list-heading {
+  background: linear-gradient(105deg,#63258699,#3b206488);
+  color: #e5d3fa;
+}
+[data-theme="retro"] .road-row:is(:hover,[data-selected="true"]),
+[data-theme="retro"] .road-directions button:is(:hover,[aria-pressed="true"]) {
+  background: linear-gradient(105deg,#92266580,#6327ac99 55%,#31338280);
+}
+[data-theme="retro"] .road-toggle { color: #ff8bd3; }
+@media (max-width: 800px) {
+  .connected-app .header-search { padding-right: 0; }
+  .road-list { max-height: min(530px, 60dvh); }
+  .road-pick, .road-sections { padding-inline: 9px; }
+  .road-directions button { min-height: 42px; }
+}

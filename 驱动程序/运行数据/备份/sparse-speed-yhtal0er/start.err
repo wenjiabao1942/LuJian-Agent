@@ -1,0 +1,6 @@
+127.0.0.1 - - [28/Dec/2026 02:43:16] "GET /api/roads HTTP/1.1" 200 690189
+127.0.0.1 - - [28/Dec/2026 02:43:16] "GET /api/roads/r_116939e75418cae25a6fed80?mode=auto HTTP/1.1" 200 3926
+127.0.0.1 - - [28/Dec/2026 02:43:17] "GET /api/bootstrap HTTP/1.1" 200 389
+127.0.0.1 - - [28/Dec/2026 02:43:17] "GET /api/roads HTTP/1.1" 200 690189
+127.0.0.1 - - [28/Dec/2026 02:43:17] "GET /api/bootstrap HTTP/1.1" 200 389
+127.0.0.1 - - [28/Dec/2026 02:43:17] "GET /api/roads/r_116939e75418cae25a6fed80?mode=auto HTTP/1.1" 200 3926

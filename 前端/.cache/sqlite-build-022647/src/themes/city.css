@@ -1,0 +1,154 @@
+/* 03 · THE CITY GUIDE */
+:root[data-theme="city"] {
+  color-scheme: light;
+  --page: #f6f1e6;
+  --panel: #fffaf0;
+  --ink: #171713;
+  --sub: #46453e;
+  --muted-ink: #696456;
+  --accent: #b63d18;
+  --rule: #aea590;
+  --field: #fffaf1;
+  --composer: #fffdf7;
+  --floating: #fffaf1fa;
+  --land: #e4e2d3;
+  --led: #317a60;
+  --action: #1d1c18;
+  --on-action: #fffaf0;
+  --radius: 4px;
+  --box-r: 6px;
+  --panel-r: 7px;
+  --lift: 3px 3px 0 #25221d;
+  --mapshadow: 2px 2px 0 #211f1b66;
+  --tiles: sepia(.18) saturate(1.09) contrast(.98);
+  --road: #0964bf;
+  --casing: #fffdfa;
+  --art: url("./art/city.webp?inline");
+}
+:where([data-theme="city"]) .app-header { border-bottom: 2px solid var(--ink); }
+:where([data-theme="city"]) .brand-symbol { background: #c6451d; transform: rotate(-4deg); border-radius: 50%; }
+:where([data-theme="city"]) .brand strong { font-weight: 900; letter-spacing: 0; }
+:where([data-theme="city"]) .brand strong small { color: var(--ink); font-weight: 600; }
+:where([data-theme="city"]) .brand-caption {
+  font-family: "Arial",sans-serif;
+  font-weight: 800;
+  font-size: 10px;
+  color: var(--ink);
+  letter-spacing: .15em;
+}
+:where([data-theme="city"]) .connected-app .header-search { border: 1px solid #817b6e; background: #fffbf4; }
+:where([data-theme="city"]) .connected-agent-notice {
+  background: transparent;
+  padding-inline: 0;
+  border: 0;
+  color: #5e594d;
+}
+:where([data-theme="city"]) .connected-app .scene-settings select,
+:where([data-theme="city"]) .connected-refresh {
+  border-color: #49473e;
+}
+:where([data-theme="city"]) .connected-workbench>.connected-data,
+:where([data-theme="city"]) .connected-workbench>.map-panel {
+  border-color: #28251e;
+}
+:where([data-theme="city"]) .connected-data.is-welcome { background: #fffbf1; }
+:where([data-theme="city"]) .connected-data.is-welcome .chat-panel-header {
+  margin-inline: 4cqw;
+  padding: 0;
+  border-bottom: 1px solid var(--ink);
+  height: clamp(36px,7.4cqh,57px);
+}
+:where([data-theme="city"]) .is-welcome .chat-panel-header strong { font-weight: 700; color: var(--ink); }
+:where([data-theme="city"]) .is-welcome .chat-panel-header::after {
+  content: "THE CITY GUIDE";
+  font: 800 11px/1 Arial,sans-serif;
+  letter-spacing: .11em;
+}
+:where([data-theme="city"]) .connected-welcome { padding-top: 1.7cqh; }
+:where([data-theme="city"]) .welcome-wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.3cqw;
+  color: #bc3e1c;
+  font-size: min(4.75cqw,4.3cqh);
+  font-weight: 900;
+  letter-spacing: 0;
+  writing-mode: horizontal-tb;
+  width: fit-content;
+  line-height: 1.08;
+  position: relative;
+  padding-right: .15em;
+}
+:where([data-theme="city"]) .welcome-wordmark::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 2.25em;
+  height: 1.38em;
+  border: 1.5px solid #bb401f;
+  border-radius: 3px;
+  transform: rotate(-3deg);
+}
+:where([data-theme="city"]) .welcome-wordmark::before {
+  content: "SHANGHAI";
+  font-family: "Arial Black","Arial",sans-serif;
+  font-weight: 1000;
+  font-size: min(13.1cqw,11.25cqh);
+  letter-spacing: -.021em;
+  line-height: 1;
+  transform: scaleY(1.13);
+  color: #121210;
+}
+:where([data-theme="city"]) .connected-welcome .welcome-route-mark {
+  order: 1;
+  flex: 1;
+  min-height: 0;
+  margin-block: .6cqh 1.6cqh;
+  background-size: cover;
+  background-position: 50% 58%;
+  mask-image: linear-gradient(transparent,#000 14%,#000 90%,transparent);
+}
+:where([data-theme="city"]) .connected-welcome h1 {
+  order: 2;
+  color: #191913;
+  font-size: clamp(18px,min(4.5cqw,4cqh),31px);
+  font-weight: 800;
+  letter-spacing: .005em;
+}
+:where([data-theme="city"]) .connected-welcome>p { order: 3; margin-top: .65cqh; color: #5c5446; }
+:where([data-theme="city"]) .connected-data .connected-composer { border-color: #2b251e; }
+:where([data-theme="city"]) .connected-data .connected-chat-actions button[type=button] {
+  border-color: #8d8270;
+  color: #322f27;
+}
+:where([data-theme="city"]) .connected-data .connected-chat-actions button[type=submit] {
+  background: #bd421c;
+  color: #fffdfa;
+}
+:where([data-theme="city"]) .connected-data .connected-chat-actions button:disabled { opacity: .86; }
+:where([data-theme="city"]) .connected-map-label,
+:where([data-theme="city"]) .connected-map-all,
+:where([data-theme="city"]) .connected-map-note,
+:where([data-theme="city"]) .connected-map .leaflet-control-zoom {
+  border-color: #3a362e;
+}
+:where([data-theme="city"]) .connected-map-label { border-left: 5px solid #c7451c; }
+:where([data-theme="city"]) .connected-map .leaflet-control-zoom a { border-color: #3a362e; }
+:where([data-theme="city"]) .connected-map .leaflet-bar a:hover { background: #ffefd8; }
+:where([data-theme="city"]) .connected-plot { border: 1px solid #e8dcc5; background: #fffefa; }
+:where([data-theme="city"]) .mobile-switch { border-color: #3a362e; }
+:where([data-theme="city"]) .mobile-switch>button.active { background: #21201b; }
+@container panel (aspect-ratio > 1.13) {
+  :where([data-theme="city"]) .connected-welcome .welcome-route-mark {
+    background-size: 100% 132%;
+    background-position: center 59%;
+  }
+}
+@container panel (aspect-ratio < .73) {
+  :where([data-theme="city"]) .connected-welcome .welcome-route-mark { background-position: 50% 52%; }
+  :where([data-theme="city"]) .welcome-wordmark { font-size: 4.6cqw; }
+}
+@media (max-width:800px) {
+  :where([data-theme="city"]) .brand-caption { font-size: 8px; letter-spacing: .12em; }
+}

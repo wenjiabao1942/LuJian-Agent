@@ -1,0 +1,17 @@
+[
+  "tests/test_forecasting.py::test_causal_fill_limit_and_unfilled_targets",
+  "tests/test_forecasting.py::test_empty_sql_history",
+  "tests/test_forecasting.py::test_http_and_sql_adapter",
+  "tests/test_forecasting.py::test_insufficient_series_has_no_model",
+  "tests/test_forecasting.py::test_missing_test_period_does_not_block_model",
+  "tests/test_forecasting.py::test_no_speed_and_disconnected_labels_remain_untrainable",
+  "tests/test_forecasting.py::test_p85_is_per_road_training_only",
+  "tests/test_forecasting.py::test_prediction_missing_two_allowed_three_rejected",
+  "tests/test_forecasting.py::test_roundtrip_six_joint_outputs_and_no_future_input",
+  "tests/test_forecasting.py::test_sparse_direction_trains_without_holdout",
+  "tests/test_forecasting.py::test_speed_bin_calibration_keeps_small_differences",
+  "tests/test_forecasting.py::test_thresholds_and_r_over_one",
+  "tests/test_forecasting.py::test_trend_features_match_online_window_and_ignore_future",
+  "tests/test_repository_regressions.py::test_bulk_sql_append_uses_conflict_handling_not_per_row_select",
+  "tests/test_repository_regressions.py::test_csv_path_finds_project_root"
+]

@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "online basemap loads real vector tiles",
+    "five genuine road overlays and visible attribution",
+    "qixin road, direction and 30-minute forecast agree",
+    "15 / 30 / 60-minute controls synchronize map and cards",
+    "map selection replaces follow-up context",
+    "advice evidence and feedback work",
+    "missing data never appears free and never produces forecasts",
+    "unsupported navigation stays within scope",
+    "scene change cancels pending answers",
+    "new conversation clears context and asks for a road",
+    "mobile tabs retain road, direction, question and horizon",
+    "basemap failure retains road overlays and chat",
+    "map retry retains selected road"
+  ],
+  "pageErrors": [],
+  "successfulVectorRequests": 18
+}
