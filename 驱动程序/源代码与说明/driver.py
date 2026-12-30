@@ -555,7 +555,6 @@ def main():
     parser.add_argument('--root',type=Path,default=PROJECT_ROOT)
     parser.add_argument('--database',type=Path)
     parser.add_argument('--config',type=Path)
-    parser.add_argument('--backup-directory',type=Path)
     sub=parser.add_subparsers(dest='command',required=True)
     backup=sub.add_parser('backup');backup.add_argument('target',type=Path)
     server=sub.add_parser('serve');server.add_argument('--port',type=int,default=8780);server.add_argument('--watch',action='store_true')
@@ -563,10 +562,6 @@ def main():
     driver=Driver(args.root,args.database,args.config)
     if args.command=='backup':print(driver.backup(args.target));return
     if args.watch:
-        backup_dir=args.backup_directory or driver.root/'驱动程序/运行数据/备份'
-        if not backup_dir.is_absolute():backup_dir=driver.root/backup_dir
-        backup_path=backup_dir/('traffic-before-'+datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')+'.sqlite3')
-        print('写入前备份：'+driver.backup(backup_path),flush=True)
         driver.initialize()
     stop=threading.Event()
     if args.watch:threading.Thread(target=watch,args=(driver,stop),daemon=True).start()
