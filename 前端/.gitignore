@@ -1,7 +1,0 @@
-node_modules/
-# Yang 分支交付可直接使用的前端成品，排除调试 source map。
-!dist/
-dist/**/*.map
-.cache/
-test-results/
-*.local
